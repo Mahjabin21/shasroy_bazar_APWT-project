@@ -1,4 +1,4 @@
-import {IsBoolean,IsDateString,IsNotEmpty,IsString,Matches} from 'class-validator';
+import {Equals,IsBoolean,IsDateString,IsNotEmpty,IsString,Matches} from 'class-validator';
 
 export class RegisterDto {
   @IsString()
@@ -21,5 +21,6 @@ export class RegisterDto {
   pin: string;
 
   @IsBoolean()
+  @Equals(true, { message: 'You must accept the Terms and Conditions' })
   termsConsent: boolean;
 }

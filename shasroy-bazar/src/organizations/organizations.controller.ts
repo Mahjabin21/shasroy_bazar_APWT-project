@@ -19,6 +19,7 @@ import {
 
 import { OrganizationsService } from './organizations.service.js';
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
+import { RejectOrganizationDto } from './dto/reject-organization.dto.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 
 import { Organization } from './entities/organization.entity.js';
@@ -63,6 +64,26 @@ export class OrganizationsController {
   @Roles('admin')
   async getAllOrganizations(): Promise<Organization[]> {
     return await this.organizationsService.getAllOrganizations();
+  }
+
+  // USER: VIEW MY ORGANIZATION (FR-54)
+  @Get('my')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('user')
+  async getMyOrganization(@Req() req: any) {
+    return await this.organizationsService.getMyOrganization(req.user.userId);
+  }
+
+  // ADMIN: REJECT ORGANIZATION (FR-55)
+  @Patch('reject-organization/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async rejectOrganization(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectOrganizationDto,
+    @Req() req: any,
+  ): Promise<string> {
+    return await this.organizationsService.rejectOrganization(id, req.user.adminId, dto.reason);
   }
 
   // ADMIN: GET ORGANIZATION BY ID

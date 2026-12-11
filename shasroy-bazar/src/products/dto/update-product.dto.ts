@@ -8,5 +8,6 @@ export class UpdateProductDto extends PartialType(
     'productName',
     'category',
     'unit',
+    'zoneIds',
   ] as const),
 ) {}

@@ -25,16 +25,22 @@ import { InventoryModule } from './inventory/inventory.module.js';
 
 import { PurchaseLimitsModule } from './purchase-limits/purchase-limits.module.js';
 import { RefundsModule } from './refunds/refunds.module.js';
-import { DeliveryModule } from './delivery/delivery.module.js';
+
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { AdvertisementsModule } from './advertisements/advertisements.module.js';
 import { DonationsModule } from './donations/donations.module.js';
+import { AdvertisingRevenueModule } from './advertising-revenue/advertising-revenue.module.js';
+import { ComplaintsModule } from './complaints/complaints.module.js';
+import { ScheduleModule } from '@nestjs/schedule';
+import { PricingModule } from './pricing/pricing.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    // FR-19 / FR-46: enables the @Cron jobs (expiry monitoring, reservation release)
+    ScheduleModule.forRoot(),
 
     TypeOrmModule.forRoot({
       type: 'postgres',
@@ -65,10 +71,12 @@ import { DonationsModule } from './donations/donations.module.js';
 
     PurchaseLimitsModule,
     RefundsModule,
-    DeliveryModule,
     OrganizationsModule,
     AdvertisementsModule,
+    AdvertisingRevenueModule,
     DonationsModule,
+    ComplaintsModule,
+    PricingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

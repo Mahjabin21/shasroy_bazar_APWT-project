@@ -1,43 +1,30 @@
-<<<<<<< HEAD
-
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-<<<<<<< HEAD
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
 import { RefundEntity } from './entities/refund.entity.js';
 import { OrderEntity } from '../orders/entities/order.entity.js';
-
-=======
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { RefundEntity } from './entities/refund.entity.js';
-import { OrderEntity } from '../orders/entities/order.entity.js';
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
+import { NotificationService } from '../notification/notification.service.js';
 import { CreateRefundDto } from './dto/create-refund.dto.js';
 import { ProcessRefundDto } from './dto/process-refund.dto.js';
+
+import { PaymentEntity } from '../payment/entities/payment.entity.js';
 
 @Injectable()
 export class RefundsService {
   constructor(
     @InjectRepository(RefundEntity)
     private readonly refundRepo: Repository<RefundEntity>,
-<<<<<<< HEAD
-
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     @InjectRepository(OrderEntity)
     private readonly orderRepo: Repository<OrderEntity>,
+    private readonly notificationService: NotificationService,
   ) {}
 
-<<<<<<< HEAD
   // CUSTOMER: Request refund
   async requestRefund(
     dto: CreateRefundDto,
@@ -48,58 +35,44 @@ export class RefundsService {
     });
 
     if (!order) {
-      throw new NotFoundException(
-        `Order with id ${dto.order_id} not found`,
-      );
+      throw new NotFoundException(`Order with id ${dto.order_id} not found`);
     }
 
     // Verify order ownership using authenticated user ID
     if (order.user_id !== userId) {
       throw new BadRequestException(
-        'You cannot request a refund for another customer\'s order',
+        "You cannot request a refund for another customer's order",
       );
     }
 
-=======
-  async requestRefund(dto: CreateRefundDto): Promise<RefundEntity> {
-    const order = await this.orderRepo.findOne({
-      where: { order_id: dto.order_id },
-    });
-    if (!order) {
-      throw new NotFoundException(`Order with id ${dto.order_id} not found`);
-    }
-    if (order.user_id !== dto.user_id) {
-      throw new BadRequestException(
-        `Order ${dto.order_id} does not belong to user ${dto.user_id}`,
-      );
-    }
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     if (
-      order.order_status !== 'Delivered' &&
+      order.order_status !== 'Picked Up' &&
       order.order_status !== 'Cancelled'
     ) {
       throw new BadRequestException(
-        'Refund can only be requested for Delivered or Cancelled orders',
+        'Refund can only be requested for Picked Up or Cancelled orders',
+      );
+    }
+
+    // FR-52: only an order that was actually paid can be refunded
+    const paidPayment = await this.orderRepo.manager
+      .getRepository(PaymentEntity)
+      .findOne({
+        where: { order_id: dto.order_id, payment_status: 'Success' },
+      });
+    if (!paidPayment) {
+      throw new BadRequestException(
+        'This order has no successful payment, so there is nothing to refund',
       );
     }
 
     const activeRefund = await this.refundRepo.findOne({
       where: {
         order_id: dto.order_id,
-<<<<<<< HEAD
-        refund_status: In([
-          'Pending',
-          'Approved',
-          'Completed',
-        ]),
-      },
-    });
-
-=======
         refund_status: In(['Pending', 'Approved', 'Completed']),
       },
     });
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
+
     if (activeRefund) {
       throw new BadRequestException(
         `A refund request already exists for order ${dto.order_id}`,
@@ -108,125 +81,65 @@ export class RefundsService {
 
     const refund = this.refundRepo.create({
       order_id: dto.order_id,
-<<<<<<< HEAD
       user_id: userId,
-=======
-      user_id: dto.user_id,
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
       reason: dto.reason,
       refund_amount: order.total_amount,
       refund_status: 'Pending',
     });
-<<<<<<< HEAD
 
-    return await this.refundRepo.save(refund);
+    const savedRefund = await this.refundRepo.save(refund);
+    await this.notificationService.notifyAdmins(
+      'NEW_REFUND_REQUEST',
+      'New refund request',
+      `Refund #${savedRefund.refund_id} requested for order #${savedRefund.order_id}.`,
+    );
+    return savedRefund;
   }
 
   // ADMIN: Get all refunds
-=======
-    return await this.refundRepo.save(refund);
-  }
-
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   async getAllRefunds(): Promise<RefundEntity[]> {
     return await this.refundRepo.find({
       order: { refund_id: 'DESC' },
     });
   }
 
-<<<<<<< HEAD
   // Get refunds belonging to a customer
-  async getRefundsByUser(
-    userId: number,
-  ): Promise<RefundEntity[]> {
-=======
   async getRefundsByUser(userId: number): Promise<RefundEntity[]> {
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     return await this.refundRepo.find({
       where: { user_id: userId },
       order: { refund_id: 'DESC' },
     });
   }
 
-<<<<<<< HEAD
   // Get one refund
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   async getRefundById(id: number): Promise<RefundEntity> {
     const refund = await this.refundRepo.findOne({
       where: { refund_id: id },
     });
-<<<<<<< HEAD
 
     if (!refund) {
-      throw new NotFoundException(
-        `Refund with id ${id} not found`,
-      );
+      throw new NotFoundException(`Refund with id ${id} not found`);
     }
 
     return refund;
   }
 
   // ADMIN: Approve refund
-  async approveRefund(
-    id: number,
-    dto: ProcessRefundDto,
-  ): Promise<string> {
-    return await this.changeStatus(
-      id,
-      'Pending',
-      'Approved',
-      dto.admin_note,
-    );
-  }
-
-  // ADMIN: Reject refund
-  async rejectRefund(
-    id: number,
-    dto: ProcessRefundDto,
-  ): Promise<string> {
-    return await this.changeStatus(
-      id,
-      'Pending',
-      'Rejected',
-      dto.admin_note,
-    );
-  }
-
-  // ADMIN: Complete refund
-  async completeRefund(
-    id: number,
-    dto: ProcessRefundDto,
-  ): Promise<string> {
-=======
-    if (!refund) {
-      throw new NotFoundException(`Refund with id ${id} not found`);
-    }
-    return refund;
-  }
-
   async approveRefund(id: number, dto: ProcessRefundDto): Promise<string> {
     return await this.changeStatus(id, 'Pending', 'Approved', dto.admin_note);
   }
 
+  // ADMIN: Reject refund
   async rejectRefund(id: number, dto: ProcessRefundDto): Promise<string> {
     return await this.changeStatus(id, 'Pending', 'Rejected', dto.admin_note);
   }
 
+  // ADMIN: Complete refund
   async completeRefund(id: number, dto: ProcessRefundDto): Promise<string> {
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-    return await this.changeStatus(
-      id,
-      'Approved',
-      'Completed',
-      dto.admin_note,
-    );
+    return await this.changeStatus(id, 'Approved', 'Completed', dto.admin_note);
   }
 
-<<<<<<< HEAD
   // Update refund status
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   private async changeStatus(
     id: number,
     requiredStatus: string,
@@ -234,10 +147,6 @@ export class RefundsService {
     adminNote?: string,
   ): Promise<string> {
     const refund = await this.getRefundById(id);
-<<<<<<< HEAD
-
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     if (refund.refund_status !== requiredStatus) {
       throw new BadRequestException(
         `Refund ${id} is ${refund.refund_status}, only ${requiredStatus} refunds can be marked ${newStatus}`,
@@ -246,7 +155,6 @@ export class RefundsService {
 
     refund.refund_status = newStatus;
     refund.processed_at = new Date();
-<<<<<<< HEAD
 
     if (adminNote) {
       refund.admin_note = adminNote;
@@ -254,12 +162,25 @@ export class RefundsService {
 
     await this.refundRepo.save(refund);
 
-=======
-    if (adminNote) {
-      refund.admin_note = adminNote;
+    // FR-52: a completed refund is reflected on the payment record
+    if (newStatus === 'Completed') {
+      const paymentRepo = this.orderRepo.manager.getRepository(PaymentEntity);
+      const payment = await paymentRepo.findOne({
+        where: { order_id: refund.order_id, payment_status: 'Success' },
+      });
+      if (payment) {
+        payment.payment_status = 'Refunded';
+        await paymentRepo.save(payment);
+      }
     }
-    await this.refundRepo.save(refund);
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
+
+    await this.notificationService.notifyUser(
+      refund.user_id,
+      `REFUND_${newStatus.toUpperCase()}`,
+      'Refund status update',
+      `Your refund request #${id} is now ${newStatus.toLowerCase()}.`,
+    );
+
     return `Refund ${id} marked as ${newStatus}`;
   }
 }

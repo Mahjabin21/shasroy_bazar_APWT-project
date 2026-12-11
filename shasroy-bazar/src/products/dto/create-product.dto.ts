@@ -8,6 +8,9 @@ import {
   IsPositive,
   IsDateString,
   MaxLength,
+  IsArray,
+  ArrayNotEmpty,
+  IsInt,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -51,4 +54,12 @@ export class CreateProductDto {
    @IsNumber({ maxDecimalPlaces: 2 })
    @IsPositive()
    merchantOriginalPrice: number;
+
+  // FR-09 / FR-14: service zones where this listing is offered.
+  // Optional: when omitted, all active zones assigned to the merchant are used.
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  zoneIds?: number[];
 }

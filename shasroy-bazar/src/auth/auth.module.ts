@@ -8,6 +8,8 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AdministratorModule } from '../administrator/administrator.module.js';
 import { MerchantsModule } from '../merchants/merchants.module.js';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { RevokedToken } from './entities/revoked-token.entity.js';
 
 @Module({
   imports: [
@@ -15,6 +17,7 @@ import { MerchantsModule } from '../merchants/merchants.module.js';
     ConfigModule,
     AdministratorModule,
     MerchantsModule,
+    TypeOrmModule.forFeature([RevokedToken]),
 
     PassportModule.register({
       defaultStrategy: 'jwt',

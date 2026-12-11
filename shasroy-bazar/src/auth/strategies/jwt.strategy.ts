@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { RevokedToken } from '../entities/revoked-token.entity.js';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -23,6 +25,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   @InjectRepository(Merchant)
   private readonly merchantRepository: Repository<Merchant>,
 
+  @InjectRepository(RevokedToken)
+  private readonly revokedTokenRepository: Repository<RevokedToken>,
   @InjectRepository(Administrator)
    private readonly administratorRepository: Repository<Administrator>,
 ) {
@@ -34,11 +38,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   super({
     jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+    passReqToCallback: true,
     ignoreExpiration: false,
     secretOrKey: jwtSecret,
   });
 }
-  async validate(payload: JwtPayload) {
+  async validate(req: any, payload: JwtPayload) {
+  // FR-05: a token that was logged out must not be accepted again
+  const rawToken = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  if (rawToken) {
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const revoked = await this.revokedTokenRepository.findOneBy({ tokenHash });
+    if (revoked) {
+      throw new UnauthorizedException('Token has been logged out');
+    }
+  }
+
 
   // USER
   if (payload.accountType === 'user') {

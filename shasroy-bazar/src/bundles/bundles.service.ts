@@ -16,6 +16,8 @@ import {
   ProductListingStatus,
 } from '../products/entities/product.entity.js';
 
+import { User } from '../users/entities/user.entity.js';
+import { ProductModerationStatus } from '../products/entities/product.entity.js';
 import { CreateBundleDto } from './dto/create-bundle.dto.js';
 import { UpdateBundleDto } from './dto/update-bundle.dto.js';
 import { AddBundleItemDto } from './dto/add-bundle-item.dto.js';
@@ -30,7 +32,53 @@ export class BundlesService {
     
 
     private readonly dataSource: DataSource,
+
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
   ) {}
+
+  // FR-27: customers browse active bundles offered in their selected zone.
+  // A bundle is shown only if every component is approved, active, not
+  // expired and has enough stock for at least one bundle.
+  async findAvailableForCustomer(userId: number) {
+    const user = await this.userRepository.findOne({
+      where: { userId },
+      relations: { selectedZone: true },
+    });
+    if (!user?.selectedZone || user.selectedZone.zoneStatus !== 'active') {
+      throw new BadRequestException(
+        'Please select an active service zone before browsing bundles.',
+      );
+    }
+    const zoneId = user.selectedZone.zoneId;
+
+    const bundles = await this.bundleRepository
+      .createQueryBuilder('bundle')
+      .innerJoin('bundle.merchant', 'merchant')
+      .innerJoin('merchant_zone', 'mz', 'mz.merchant_id = bundle.merchant_id AND mz.zone_id = :zoneId', { zoneId })
+      .leftJoinAndSelect('bundle.items', 'item')
+      .leftJoinAndSelect('item.product', 'product')
+      .where('bundle.bundleStatus = :status', { status: BundleStatus.ACTIVE })
+      .andWhere('merchant.status = :ms', { ms: 'approved' })
+      .orderBy('bundle.createdAt', 'DESC')
+      .getMany();
+
+    const today = new Date().toISOString().slice(0, 10);
+    const available = bundles.filter(
+      (bundle) =>
+        bundle.items.length > 0 &&
+        bundle.items.every(
+          (item) =>
+            item.product &&
+            item.product.listingStatus === ProductListingStatus.ACTIVE &&
+            item.product.moderationStatus === ProductModerationStatus.APPROVED &&
+            String(item.product.expiryDate) >= today &&
+            Number(item.product.quantityAvailable) >= Number(item.quantity),
+        ),
+    );
+
+    return { zoneId, total: available.length, bundles: available };
+  }
 
   // Find a bundle and verify that it belongs to the merchant.
   private async getMerchantBundle(

@@ -59,6 +59,22 @@ export class Merchant {
 })
   reviewedAt: Date;
 
+  // FR-43: pickup location and collection instructions shown to customers
+  @Column({
+    name: 'pickup_address',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  pickupAddress: string | null;
+
+  @Column({
+    name: 'pickup_instructions',
+    type: 'text',
+    nullable: true,
+  })
+  pickupInstructions: string | null;
+
   @OneToOne(() => User, { 
     nullable: false 
 })

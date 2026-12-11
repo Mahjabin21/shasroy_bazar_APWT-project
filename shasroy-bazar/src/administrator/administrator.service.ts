@@ -6,7 +6,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
+import { NotificationService } from '../notification/notification.service.js';
 import { Administrator } from './entities/administrator.entity.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { EkycVerification } from '../ekyc/entities/ekyc-verification.entity.js';
@@ -14,7 +14,11 @@ import { User } from '../users/entities/user.entity.js';
 import { RejectMerchantDto } from './dto/reject-merchant.dto.js';
 import { UpdateEkycStatusDto } from './dto/update-ekyc-status.dto.js';
 import { VerificationStatus } from '../common/enum/verification-status.enum.js';
-
+import {
+  Product,
+  ProductModerationStatus,
+} from '../products/entities/product.entity.js';
+import { RejectProductDto } from './dto/reject-product.dto.js';
 @Injectable()
 export class AdministratorService {
   constructor(
@@ -26,6 +30,10 @@ export class AdministratorService {
 
     @InjectRepository(EkycVerification)
     private readonly ekycRepository: Repository<EkycVerification>,
+
+    @InjectRepository(Product)
+    private readonly productRepository: Repository<Product>,
+    private readonly notificationService: NotificationService,
   ) {}
 
   // GET PENDING MERCHANT APPLICATIONS
@@ -89,6 +97,12 @@ export class AdministratorService {
     merchant.reviewReason = null;
 
     const updatedMerchant = await this.merchantRepository.save(merchant);
+    await this.notificationService.notifyMerchant(
+      updatedMerchant.merchantId,
+      'MERCHANT_APPROVED',
+      'Merchant application approved',
+      `Your merchant application for ${updatedMerchant.businessName} has been approved.`,
+    );
 
     return {
       message: 'Merchant approved successfully',
@@ -139,6 +153,12 @@ export class AdministratorService {
     merchant.reviewedAt = new Date();
 
     const updatedMerchant = await this.merchantRepository.save(merchant);
+    await this.notificationService.notifyMerchant(
+      updatedMerchant.merchantId,
+      'MERCHANT_REJECTED',
+      'Merchant application rejected',
+      `Your merchant application was rejected. Reason: ${updatedMerchant.reviewReason ?? 'Not provided'}.`,
+    );
 
     return {
       message: 'Merchant application rejected successfully',
@@ -183,9 +203,7 @@ export class AdministratorService {
     };
   }
 
- 
   //.... eKYC VERIFICATION (administrator review)
- 
 
   // GET PENDING eKYC APPLICATIONS (no NID number in the list)
   async getPendingEkyc() {
@@ -277,6 +295,13 @@ export class AdministratorService {
       );
     });
 
+    await this.notificationService.notifyUser(
+      record.user.userId,
+      `EKYC_${String(dto.status).toUpperCase()}`,
+      'eKYC verification update',
+      `Your eKYC verification has been ${dto.status}.`,
+    );
+
     return {
       message: `eKYC application ${dto.status} successfully`,
       application: {
@@ -285,6 +310,117 @@ export class AdministratorService {
         verificationStatus: dto.status,
         decisionTimestamp,
       },
+    };
+  }
+
+  // FR-66: VIEW PENDING PRODUCTS
+  async getPendingProducts() {
+    const products = await this.productRepository.find({
+      where: {
+        moderationStatus: ProductModerationStatus.PENDING,
+      },
+      relations: {
+        merchant: true,
+      },
+      order: {
+        createdAt: 'ASC',
+      },
+    });
+
+    return {
+      message: 'Pending products retrieved successfully',
+      total: products.length,
+      products,
+    };
+  }
+
+  // FR-66: APPROVE PRODUCT
+  async approveProduct(listingId: number, adminId: number) {
+    const product = await this.productRepository.findOne({
+      where: { listingId },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Product listing not found.');
+    }
+
+    if (product.moderationStatus !== ProductModerationStatus.PENDING) {
+      throw new ConflictException(
+        `Product has already been ${product.moderationStatus.toLowerCase()}.`,
+      );
+    }
+
+    const administrator = await this.administratorRepository.findOne({
+      where: { adminId },
+    });
+
+    if (!administrator) {
+      throw new NotFoundException('Administrator not found.');
+    }
+
+    product.moderationStatus = ProductModerationStatus.APPROVED;
+    product.reviewReason = null;
+    product.reviewedAt = new Date();
+    product.reviewedByAdmin = administrator;
+
+    const updatedProduct = await this.productRepository.save(product);
+    await this.notificationService.notifyMerchant(
+      updatedProduct.merchantId,
+      'PRODUCT_APPROVED',
+      'Product approved',
+      `Your product listing "${updatedProduct.productName}" has been approved.`,
+    );
+
+    return {
+      message: 'Product approved successfully',
+      product: updatedProduct,
+    };
+  }
+
+  // FR-66: REJECT PRODUCT
+  async rejectProduct(
+    listingId: number,
+    adminId: number,
+    dto: RejectProductDto,
+  ) {
+    const product = await this.productRepository.findOne({
+      where: { listingId },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Product listing not found.');
+    }
+
+    if (product.moderationStatus !== ProductModerationStatus.PENDING) {
+      throw new ConflictException(
+        `Product has already been ${product.moderationStatus.toLowerCase()}.`,
+      );
+    }
+
+    const administrator = await this.administratorRepository.findOne({
+      where: { adminId },
+    });
+
+    if (!administrator) {
+      throw new NotFoundException('Administrator not found.');
+    }
+
+    product.moderationStatus = ProductModerationStatus.REJECTED;
+    product.reviewReason = dto.reason;
+    product.reviewedAt = new Date();
+    product.reviewedByAdmin = administrator;
+
+    const updatedProduct = await this.productRepository.save(product);
+    await this.notificationService.notifyMerchant(
+      updatedProduct.merchantId,
+      'PRODUCT_REJECTED',
+      'Product rejected',
+      `Your product listing "${updatedProduct.productName}" was rejected. Reason: ${updatedProduct.reviewReason ?? 'Not provided'}.`,
+    );
+
+    return {
+      message: 'Product rejected successfully',
+      product: updatedProduct,
     };
   }
 }

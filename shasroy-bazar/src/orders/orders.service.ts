@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-=======
-
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 import {
   BadRequestException,
   ForbiddenException,
@@ -17,29 +13,19 @@ import { OrderEntity } from './entities/order.entity.js';
 import { OrderItemEntity } from './entities/order-item.entity.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
-<<<<<<< HEAD
-=======
 
-import { ServiceZone } from '../service-zones/entities/service-zone.entity.js';
-import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
-import { DeliveryEntity } from '../delivery/entities/delivery.entity.js';
-import { Notification } from '../notification/entities/notification.entity.js';
-import { User } from '../users/entities/user.entity.js';
-import { PurchaseLimitsService } from '../purchase-limits/purchase-limits.service.js';
-
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 import {
   Product,
   ProductListingStatus,
 } from '../products/entities/product.entity.js';
 
-<<<<<<< HEAD
 import {
   ProductBundle,
   BundleStatus,
 } from '../bundles/entities/product-bundle.entity.js';
 
 import { BundleItem } from '../bundles/entities/bundle-item.entity.js';
+import { ConfirmPickupDto } from './dto/confirm-pickup.dto.js';
 import { ServiceZone } from '../service-zones/entities/service-zone.entity.js';
 import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 
@@ -47,9 +33,27 @@ import { Notification } from '../notification/entities/notification.entity.js';
 import { User } from '../users/entities/user.entity.js';
 
 import { PurchaseLimitsService } from '../purchase-limits/purchase-limits.service.js';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { LessThan } from 'typeorm';
+import { ProductModerationStatus } from '../products/entities/product.entity.js';
+import { Merchant } from '../merchants/entities/merchant.entity.js';
+import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
+import {
+  getOrderMerchantId,
+  releaseExpiredReservation,
+  restoreOrderStock,
+} from './order-helpers.js';
 
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
+// FR-45: statuses a merchant may move an order to, by current status.
+// 'Confirmed' is only set by a verified payment; 'Picked Up' only by the
+// pickup-code handover.
+const MERCHANT_TRANSITIONS: Record<string, string[]> = {
+  'Pending Payment': ['Cancelled'],
+  Confirmed: ['Preparing', 'Cancelled'],
+  Preparing: ['Ready for Pickup', 'Cancelled'],
+  'Ready for Pickup': ['No Show', 'Cancelled'],
+};
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -65,40 +69,38 @@ export class OrdersService {
   ) {}
 
   // 1. Place a new order
-<<<<<<< HEAD
-  async placeOrder(
-    userId: number,
-    dto: CreateOrderDto,
-  ): Promise<OrderEntity> {
-    const fulfillmentType = dto.fulfillment_type ?? 'pickup';
-
-
-    if (fulfillmentType !== 'pickup') {
-      throw new BadRequestException(
-        'Only customer pickup is available in Release 1',
-=======
   async placeOrder(userId: number, dto: CreateOrderDto): Promise<OrderEntity> {
-    const fulfillmentType = dto.fulfillment_type ?? 'pickup';
-
-    if (fulfillmentType === 'delivery' && !dto.delivery_address) {
-      throw new BadRequestException(
-        'delivery_address is required for delivery orders',
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-      );
-    }
-
     if (!dto.items || dto.items.length === 0) {
-<<<<<<< HEAD
-      throw new BadRequestException(
-        'At least one order item is required',
-      );
+      throw new BadRequestException('At least one order item is required');
     }
 
     // FR-34: Check purchase limits for products and bundle components.
-    await this.purchaseLimitsService.checkPurchaseLimits(
-      userId,
-      dto.items,
-    );
+    // FR-02: only eKYC-verified customers can purchase
+    // FR-06 / FR-07: orders are placed in the customer's selected zone
+    const customer = await this.dataSource.getRepository(User).findOne({
+      where: { userId },
+      relations: { selectedZone: true },
+    });
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+    if (customer.ekycStatus !== 'verified') {
+      throw new ForbiddenException(
+        'Complete eKYC verification before placing an order',
+      );
+    }
+    if (!customer.selectedZone) {
+      throw new BadRequestException(
+        'Please select a service zone before placing an order',
+      );
+    }
+    if (customer.selectedZone.zoneId !== dto.zone_id) {
+      throw new BadRequestException(
+        'Orders can only be placed in your selected service zone',
+      );
+    }
+
+    await this.purchaseLimitsService.checkPurchaseLimits(userId, dto.items);
 
     const savedOrderResult = await this.dataSource.transaction(
       async (manager) => {
@@ -109,26 +111,19 @@ export class OrdersService {
         const itemRepo = manager.getRepository(OrderItemEntity);
 
         // Check service zone.
-        const zone = await manager
-          .getRepository(ServiceZone)
-          .findOne({
-            where: { zoneId: dto.zone_id },
-          });
+        const zone = await manager.getRepository(ServiceZone).findOne({
+          where: { zoneId: dto.zone_id },
+        });
 
         if (!zone) {
-          throw new NotFoundException(
-            `Service zone ${dto.zone_id} not found`,
-          );
+          throw new NotFoundException(`Service zone ${dto.zone_id} not found`);
         }
 
         if (zone.zoneStatus !== 'active') {
-          throw new BadRequestException(
-            'This service zone is inactive',
-          );
+          throw new BadRequestException('This service zone is inactive');
         }
 
-        const merchantZoneRepo =
-          manager.getRepository(MerchantZone);
+        const merchantZoneRepo = manager.getRepository(MerchantZone);
 
         let totalPaisa = 0;
         let orderMerchantId: number | null = null;
@@ -159,10 +154,7 @@ export class OrdersService {
         };
 
         // Add required stock for a product.
-        const addStockRequirement = (
-          listingId: number,
-          quantity: number,
-        ) => {
+        const addStockRequirement = (listingId: number, quantity: number) => {
           stockRequirements.set(
             listingId,
             (stockRequirements.get(listingId) ?? 0) + quantity,
@@ -175,26 +167,36 @@ export class OrdersService {
         ): Promise<Product> => {
           let product = loadedProducts.get(listingId);
 
-        if (!product) {
+          if (!product) {
             const foundProduct = await productRepo.findOne({
               where: { listingId },
-             lock: { mode: 'pessimistic_write' },
-        });
+              lock: { mode: 'pessimistic_write' },
+            });
 
-       if (!foundProduct) {
-            throw new NotFoundException(`Product ${listingId} not found`);
-        }
+            if (!foundProduct) {
+              throw new NotFoundException(`Product ${listingId} not found`);
+            }
 
-              product = foundProduct;
-
+            product = foundProduct;
             loadedProducts.set(listingId, product);
           }
 
           if (
-            product.listingStatus !== ProductListingStatus.ACTIVE
+            product.listingStatus !== ProductListingStatus.ACTIVE ||
+            product.moderationStatus !== ProductModerationStatus.APPROVED
           ) {
             throw new BadRequestException(
               `${product.productName} is not active`,
+            );
+          }
+
+          // FR-13: products of non-approved (e.g. suspended) merchants cannot be sold
+          const owner = await manager.getRepository(Merchant).findOne({
+            where: { merchantId: product.merchantId },
+          });
+          if (!owner || owner.status !== 'approved') {
+            throw new BadRequestException(
+              `${product.productName} is not available`,
             );
           }
 
@@ -208,8 +210,6 @@ export class OrdersService {
           }
 
           // FR-07: Check merchant's service zone.
-        
-
           const sellsInZone = await merchantZoneRepo.findOne({
             where: {
               merchantId: product.merchantId,
@@ -217,8 +217,16 @@ export class OrdersService {
             },
           });
 
-        
-          if (!sellsInZone) {
+          // FR-09: listing-level zones, when set, must include this zone
+          const listingZones: Array<{ zone_id: number }> = await manager.query(
+            'SELECT zone_id FROM listing_zone WHERE listing_id = $1',
+            [product.listingId],
+          );
+          if (
+            !sellsInZone ||
+            (listingZones.length > 0 &&
+              !listingZones.some((z) => Number(z.zone_id) === dto.zone_id))
+          ) {
             throw new BadRequestException(
               `${product.productName} is not available in the selected zone`,
             );
@@ -229,22 +237,15 @@ export class OrdersService {
 
         // Process each order item.
         for (const item of dto.items) {
-          if (
-            !Number.isInteger(item.quantity) ||
-            item.quantity < 1
-          ) {
+          if (!Number.isInteger(item.quantity) || item.quantity < 1) {
             throw new BadRequestException(
               'Quantity must be a positive integer',
             );
           }
 
-          // -----------------------------------------
           // CASE 1: Individual product
-          // -----------------------------------------
           if (item.listing_id !== undefined) {
-            const product = await getValidatedProduct(
-              item.listing_id,
-            );
+            const product = await getValidatedProduct(item.listing_id);
 
             checkMerchant(product.merchantId);
 
@@ -256,13 +257,9 @@ export class OrdersService {
               );
             }
 
-            totalPaisa +=
-              Math.round(price * 100) * item.quantity;
+            totalPaisa += Math.round(price * 100) * item.quantity;
 
-            addStockRequirement(
-              product.listingId,
-              item.quantity,
-            );
+            addStockRequirement(product.listingId, item.quantity);
 
             orderItems.push({
               listing_id: product.listingId,
@@ -274,9 +271,7 @@ export class OrdersService {
             continue;
           }
 
-          // -----------------------------------------
           // CASE 2: Product bundle
-          // -----------------------------------------
           if (item.bundle_id !== undefined) {
             const bundle = await bundleRepo.findOne({
               where: {
@@ -286,9 +281,7 @@ export class OrdersService {
             });
 
             if (!bundle) {
-              throw new NotFoundException(
-                `Bundle ${item.bundle_id} not found`,
-              );
+              throw new NotFoundException(`Bundle ${item.bundle_id} not found`);
             }
 
             if (bundle.bundleStatus !== BundleStatus.ACTIVE) {
@@ -315,23 +308,17 @@ export class OrdersService {
             // Use the saved server-side bundle price.
             const bundlePrice = Number(bundle.bundlePrice);
 
-            if (
-              !Number.isFinite(bundlePrice) ||
-              bundlePrice < 0
-            ) {
+            if (!Number.isFinite(bundlePrice) || bundlePrice < 0) {
               throw new BadRequestException(
                 `Invalid price for bundle ${bundle.bundleName}`,
               );
             }
 
-            totalPaisa +=
-              Math.round(bundlePrice * 100) * item.quantity;
+            totalPaisa += Math.round(bundlePrice * 100) * item.quantity;
 
             // Validate every product inside the bundle.
             for (const bundleItem of bundleItems) {
-              const componentQuantity = Number(
-                bundleItem.quantity,
-              );
+              const componentQuantity = Number(bundleItem.quantity);
 
               if (
                 !Number.isInteger(componentQuantity) ||
@@ -342,9 +329,7 @@ export class OrdersService {
                 );
               }
 
-              const product = await getValidatedProduct(
-                bundleItem.listingId,
-              );
+              const product = await getValidatedProduct(bundleItem.listingId);
 
               // A bundle must contain products from its own merchant.
               if (product.merchantId !== bundle.merchantId) {
@@ -376,10 +361,8 @@ export class OrdersService {
           );
         }
 
-        // -----------------------------------------
         // Reserve stock after calculating all requirements.
         // This prevents duplicate stock deductions.
-        // -----------------------------------------
         for (const [listingId, requiredQuantity] of stockRequirements) {
           const product = loadedProducts.get(listingId);
 
@@ -389,48 +372,52 @@ export class OrdersService {
             );
           }
 
-          const availableStock = Number(
-            product.quantityAvailable,
-          );
+          const availableStock = Number(product.quantityAvailable);
 
           if (availableStock < requiredQuantity) {
             throw new BadRequestException(
               `Insufficient stock for ${product.productName}. ` +
-              `Available: ${availableStock}, Required: ${requiredQuantity}`,
+                `Available: ${availableStock}, Required: ${requiredQuantity}`,
             );
           }
 
-          product.quantityAvailable =
-            availableStock - requiredQuantity;
+          product.quantityAvailable = availableStock - requiredQuantity;
 
           await productRepo.save(product);
         }
 
         // Generate pickup details.
-        const pickupCode = String(
-          randomInt(100000, 1000000),
-        );
+        const pickupCode = String(randomInt(100000, 1000000));
 
-        const reservationExpiresAt = new Date(
-          Date.now() + 2 * 60 * 60 * 1000,
-        );
+        // FR-33 / FR-46: reservation hold time (configurable, default 120 min)
+        const holdMinutes = Number(process.env.RESERVATION_HOLD_MINUTES ?? 120);
+        const reservationExpiresAt = new Date(Date.now() + holdMinutes * 60 * 1000);
 
         // Create order.
         const order = orderRepo.create({
           order_status: 'Pending Payment',
-          fulfillment_type: 'pickup',
           pickup_code: pickupCode,
           reservation_expires_at: reservationExpiresAt,
           total_amount: (totalPaisa / 100).toFixed(2),
           user_id: userId,
           zone_id: dto.zone_id,
-
-          // Release 1 supports pickup only.
-          delivery_address: null,
-          recipient_phone: null,
+          fulfillment_type: 'pickup',
         });
 
         const savedOrder = await orderRepo.save(order);
+
+        // FR-18: audit the reserved quantities
+        for (const [listingId, requiredQuantity] of stockRequirements) {
+          const reserved = loadedProducts.get(listingId);
+          await recordInventoryEvent(
+            manager,
+            listingId,
+            reserved?.merchantId ?? 0,
+            -requiredQuantity,
+            'ORDER_RESERVED',
+            `Order #${savedOrder.order_id}`,
+          );
+        }
 
         // Save individual product and bundle order items.
         const savedOrderItems = orderItems.map((item) =>
@@ -445,13 +432,14 @@ export class OrdersService {
 
         await itemRepo.save(savedOrderItems);
 
-        // FR-71: Notify customer that order was placed.
-        const notificationRepo =
-          manager.getRepository(Notification);
+        // FR-71: Notify customer and merchant that an order was placed.
+        const notificationRepo = manager.getRepository(Notification);
 
+        // Customer notification
         await notificationRepo.save(
           notificationRepo.create({
             type: 'ORDER_PLACED',
+            title: 'Order Placed Successfully',
             message:
               `Your order #${savedOrder.order_id} was placed. ` +
               `Total: ${savedOrder.total_amount} BDT. Please complete payment.`,
@@ -459,6 +447,21 @@ export class OrdersService {
             relatedOrderId: savedOrder.order_id,
           }),
         );
+
+        // Merchant notification
+        if (orderMerchantId !== null) {
+          await notificationRepo.save(
+            notificationRepo.create({
+              type: 'NEW_ORDER',
+              title: 'New Order Received',
+              message:
+                `You have received a new order #${savedOrder.order_id}. ` +
+                `Order total: ${savedOrder.total_amount} BDT.`,
+              merchantId: orderMerchantId,
+              relatedOrderId: savedOrder.order_id,
+            }),
+          );
+        }
 
         return orderRepo.findOneOrFail({
           where: {
@@ -472,193 +475,7 @@ export class OrdersService {
     );
 
     // Record purchase quantities after successful order creation.
-    await this.purchaseLimitsService.recordPurchases(
-      userId,
-      dto.items,
-    );
-=======
-      throw new BadRequestException('At least one order item is required');
-    }
-
-    // FR-34: Check purchase limits before placing the order
-    await this.purchaseLimitsService.checkPurchaseLimits(userId, dto.items);
-
-    const savedOrderResult = await this.dataSource.transaction(async (manager) => {
-      const productRepo = manager.getRepository(Product);
-      const orderRepo = manager.getRepository(OrderEntity);
-      const itemRepo = manager.getRepository(OrderItemEntity);
-
-      const zone = await manager.getRepository(ServiceZone).findOne({
-        where: { zoneId: dto.zone_id },
-      });
-
-      if (!zone) {
-        throw new NotFoundException(`Service zone ${dto.zone_id} not found`);
-      }
-
-      if (zone.zoneStatus !== 'active') {
-        throw new BadRequestException('This service zone is inactive');
-      }
-
-      const merchantZoneRepo = manager.getRepository(MerchantZone);
-
-      let totalPaisa = 0;
-
-      const reservedItems: Array<{
-        product: Product;
-        quantity: number;
-        price: number;
-      }> = [];
-
-      // Validate products and reserve stock
-      for (const item of dto.items) {
-        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
-          throw new BadRequestException(
-            'Quantity must be a positive integer',
-          );
-        }
-
-        const product = await productRepo.findOne({
-          where: { listingId: item.listing_id },
-          lock: { mode: 'pessimistic_write' },
-        });
-
-        if (
-          !product ||
-          product.listingStatus !== ProductListingStatus.ACTIVE
-        ) {
-          throw new NotFoundException(
-            `Active product ${item.listing_id} not found`,
-          );
-        }
-
-        const today = new Date().toISOString().slice(0, 10);
-
-        if (product.expiryDate < today) {
-          throw new BadRequestException(
-            `${product.productName} has expired and cannot be ordered`,
-          );
-        }
-
-        // FR-07: Check merchant's service zone
-        const sellsInZone = await merchantZoneRepo.findOne({
-          where: {
-            merchantId: product.merchantId,
-            zoneId: dto.zone_id,
-          },
-        });
-
-        if (!sellsInZone) {
-          throw new BadRequestException(
-            `${product.productName} is not available in the selected zone`,
-          );
-        }
-
-        const availableStock = Number(product.quantityAvailable);
-
-        if (availableStock < item.quantity) {
-          throw new BadRequestException(
-            `Insufficient stock for ${product.productName}. Available: ${availableStock}`,
-          );
-        }
-
-        // Use database price
-        const price = Number(product.systemPrice);
-
-        if (!Number.isFinite(price) || price < 0) {
-          throw new BadRequestException(
-            `Invalid price for ${product.productName}`,
-          );
-        }
-
-        totalPaisa += Math.round(price * 100) * item.quantity;
-
-        // Reserve stock
-        product.quantityAvailable = availableStock - item.quantity;
-        await productRepo.save(product);
-
-        reservedItems.push({
-          product,
-          quantity: item.quantity,
-          price,
-        });
-      }
-
-      // Generate pickup details
-      const pickupCode =
-        fulfillmentType === 'pickup'
-          ? String(randomInt(100000, 1000000))
-          : null;
-
-      const reservationExpiresAt =
-        fulfillmentType === 'pickup'
-          ? new Date(Date.now() + 2 * 60 * 60 * 1000)
-          : null;
-
-      // Create order
-      const order = orderRepo.create({
-        order_status: 'Pending Payment',
-        fulfillment_type: fulfillmentType,
-        pickup_code: pickupCode,
-        reservation_expires_at: reservationExpiresAt,
-        total_amount: (totalPaisa / 100).toFixed(2),
-        user_id: userId,
-        zone_id: dto.zone_id,
-        delivery_address: dto.delivery_address ?? null,
-        recipient_phone: dto.recipient_phone ?? null,
-      });
-
-      const savedOrder = await orderRepo.save(order);
-
-      // Create order items
-      const orderItems = reservedItems.map((item) =>
-        itemRepo.create({
-          order_id: savedOrder.order_id,
-          listing_id: item.product.listingId,
-          quantity: item.quantity,
-          unit_price: item.price.toFixed(2),
-        }),
-      );
-
-      await itemRepo.save(orderItems);
-
-      // Create delivery record for delivery orders
-      if (fulfillmentType === 'delivery') {
-        const deliveryRepo = manager.getRepository(DeliveryEntity);
-
-        await deliveryRepo.save(
-          deliveryRepo.create({
-            order_id: savedOrder.order_id,
-            delivery_address: dto.delivery_address as string,
-            recipient_phone: dto.recipient_phone ?? null,
-            delivery_status: 'Pending',
-          }),
-        );
-      }
-
-      // FR-71: Notify customer that order was placed
-      const notificationRepo = manager.getRepository(Notification);
-
-      await notificationRepo.save(
-        notificationRepo.create({
-          type: 'ORDER_PLACED',
-          message:
-            `Your order #${savedOrder.order_id} was placed. ` +
-            `Total: ${savedOrder.total_amount} BDT. Please complete payment.`,
-          user: { userId } as User,
-          relatedOrderId: savedOrder.order_id,
-        }),
-      );
-
-      return orderRepo.findOneOrFail({
-        where: { order_id: savedOrder.order_id },
-        relations: { items: true },
-      });
-    });
-
-    // Record purchase quantities after order creation
     await this.purchaseLimitsService.recordPurchases(userId, dto.items);
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 
     return savedOrderResult;
   }
@@ -666,25 +483,17 @@ export class OrdersService {
   // 2. Get all orders
   async getAllOrders(): Promise<OrderEntity[]> {
     return this.orderRepo.find({
-<<<<<<< HEAD
       relations: {
         items: true,
       },
       order: {
         order_id: 'DESC',
       },
-=======
-      relations: { items: true },
-      order: { order_id: 'DESC' },
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     });
   }
 
   // 3. Get orders belonging to a user
-<<<<<<< HEAD
-  async getOrdersByUser(
-    userId: number,
-  ): Promise<OrderEntity[]> {
+  async getOrdersByUser(userId: number): Promise<OrderEntity[]> {
     return this.orderRepo.find({
       where: {
         user_id: userId,
@@ -695,20 +504,12 @@ export class OrdersService {
       order: {
         order_id: 'DESC',
       },
-=======
-  async getOrdersByUser(userId: number): Promise<OrderEntity[]> {
-    return this.orderRepo.find({
-      where: { user_id: userId },
-      relations: { items: true },
-      order: { order_id: 'DESC' },
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     });
   }
 
   // 4. Get a single order by ID
   async getOrderById(
     id: number,
-<<<<<<< HEAD
     requester?: {
       role: string;
       userId?: number;
@@ -724,33 +525,11 @@ export class OrdersService {
     });
 
     if (!order) {
-      throw new NotFoundException(
-        `Order with id ${id} not found`,
-      );
-    }
-
-    if (
-      requester?.role === 'user' &&
-      order.user_id !== requester.userId
-    ) {
-      throw new ForbiddenException(
-        'You can only view your own orders',
-      );
-=======
-    requester?: { role: string; userId?: number },
-  ): Promise<OrderEntity> {
-    const order = await this.orderRepo.findOne({
-      where: { order_id: id },
-      relations: { items: true },
-    });
-
-    if (!order) {
       throw new NotFoundException(`Order with id ${id} not found`);
     }
 
     if (requester?.role === 'user' && order.user_id !== requester.userId) {
       throw new ForbiddenException('You can only view your own orders');
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     }
 
     return order;
@@ -760,13 +539,10 @@ export class OrdersService {
   async updateOrderStatus(
     id: number,
     dto: UpdateOrderStatusDto,
+    merchantId?: number,
   ): Promise<string> {
     return this.dataSource.transaction(async (manager) => {
       const orderRepo = manager.getRepository(OrderEntity);
-<<<<<<< HEAD
-      const itemRepo = manager.getRepository(OrderItemEntity);
-      const productRepo = manager.getRepository(Product);
-      const bundleItemRepo = manager.getRepository(BundleItem);
 
       const order = await orderRepo.findOne({
         where: {
@@ -778,198 +554,47 @@ export class OrdersService {
       });
 
       if (!order) {
-        throw new NotFoundException(
-          `Order with id ${id} not found`,
-        );
-      }
-
-      order.items = await itemRepo.find({
-        where: {
-          order_id: id,
-        },
-      });
-
-      // Prevent changes to final orders.
-=======
-
-      const order = await orderRepo.findOne({
-        where: { order_id: id },
-        lock: { mode: 'pessimistic_write' },
-      });
-
-      if (order) {
-        order.items = await manager.getRepository(OrderItemEntity).find({
-          where: { order_id: id },
-        });
-      }
-
-      if (!order) {
         throw new NotFoundException(`Order with id ${id} not found`);
       }
 
-      // Prevent changes to final orders
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-      const finalStatuses = [
-        'Cancelled',
-        'Delivered',
-        'Picked Up',
-        'No Show',
-      ];
+      // FR-45: a merchant can only manage orders for its own products
+      if (merchantId !== undefined) {
+        const ownerId = await getOrderMerchantId(manager, id);
+        if (ownerId !== merchantId) {
+          throw new ForbiddenException(
+            'You can only update orders for your own products',
+          );
+        }
+      }
 
+      const finalStatuses = ['Cancelled', 'Picked Up', 'No Show'];
       if (finalStatuses.includes(order.order_status)) {
         throw new BadRequestException(
           `Order ${id} is already ${order.order_status}`,
         );
       }
 
-<<<<<<< HEAD
-      // Only merchant pickup-code verification should complete pickup.
       if (dto.order_status === 'Picked Up') {
         throw new BadRequestException(
           'Pickup completion must be confirmed by the merchant using the pickup code',
         );
       }
 
-=======
-      // Pickup orders require handover confirmation
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-      if (
-        order.fulfillment_type === 'pickup' &&
-        dto.order_status === 'Delivered'
-      ) {
+      // FR-45 / FR-49: only valid transitions; Confirmed comes from payment
+      const allowed = MERCHANT_TRANSITIONS[order.order_status] ?? [];
+      if (!allowed.includes(dto.order_status)) {
         throw new BadRequestException(
-<<<<<<< HEAD
-          'Pickup orders cannot be marked as Delivered',
-=======
-          'Pickup orders must be completed through pickup handover confirmation',
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
+          `Cannot change order status from ${order.order_status} to ${dto.order_status}`,
         );
       }
 
-      if (
-<<<<<<< HEAD
-        dto.order_status === 'No Show' &&
-        order.fulfillment_type !== 'pickup'
-      ) {
-        throw new BadRequestException(
-          'No Show is only valid for pickup orders',
-        );
-      }
-
-      // Restore stock for cancelled and no-show orders.
-      if (
-        dto.order_status === 'Cancelled' ||
-        dto.order_status === 'No Show'
-      ) {
-        const stockToRestore = new Map<number, number>();
-
-        // Calculate all stock that must be restored.
-        for (const item of order.items ?? []) {
-          if (item.listing_id !== null) {
-            stockToRestore.set(
-              item.listing_id,
-              (stockToRestore.get(item.listing_id) ?? 0) +
-                item.quantity,
-            );
-          }
-
-          if (item.bundle_id !== null) {
-            const bundleItems = await bundleItemRepo.find({
-              where: {
-                bundleId: item.bundle_id,
-              },
-            });
-
-            if (bundleItems.length === 0) {
-              throw new BadRequestException(
-                `Cannot restore stock because bundle ${item.bundle_id} has no saved component products`,
-              );
-            }
-
-            for (const bundleItem of bundleItems) {
-              const componentQuantity = Number(
-                bundleItem.quantity,
-              );
-
-              if (
-                !Number.isInteger(componentQuantity) ||
-                componentQuantity < 1
-              ) {
-                throw new BadRequestException(
-                  `Invalid component quantity in bundle ${item.bundle_id}`,
-                );
-              }
-
-              const restoreQuantity =
-                componentQuantity * item.quantity;
-
-              stockToRestore.set(
-                bundleItem.listingId,
-                (stockToRestore.get(bundleItem.listingId) ?? 0) +
-                  restoreQuantity,
-              );
-            }
-          }
-        }
-
-        // Restore each product once.
-        for (const [listingId, quantity] of stockToRestore) {
-          const product = await productRepo.findOne({
-            where: {
-              listingId,
-            },
-            lock: {
-              mode: 'pessimistic_write',
-            },
-          });
-
-          if (product) {
-            const currentStock = Number(
-              product.quantityAvailable,
-            );
-
-            product.quantityAvailable =
-              currentStock + quantity;
-
-=======
-        (dto.order_status === 'Picked Up' || dto.order_status === 'No Show') &&
-        order.fulfillment_type !== 'pickup'
-      ) {
-        throw new BadRequestException(
-          `${dto.order_status} is only valid for pickup orders`,
-        );
-      }
-
-      if (
-        dto.order_status === 'Picked Up' &&
-        order.order_status === 'Pending Payment'
-      ) {
-        throw new BadRequestException(
-          'An unpaid order cannot be marked as Picked Up',
-        );
-      }
-
-      // Restore stock for cancelled and no-show orders
       if (dto.order_status === 'Cancelled' || dto.order_status === 'No Show') {
-        const productRepo = manager.getRepository(Product);
-
-        for (const item of order.items ?? []) {
-          if (!item.listing_id) {
-            continue;
-          }
-
-          const product = await productRepo.findOne({
-            where: { listingId: item.listing_id },
-            lock: { mode: 'pessimistic_write' },
-          });
-
-          if (product) {
-            const currentStock = Number(product.quantityAvailable);
-            product.quantityAvailable = currentStock + item.quantity;
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-            await productRepo.save(product);
-          }
-        }
+        // FR-18: return reserved stock with an audit row
+        await restoreOrderStock(
+          manager,
+          id,
+          dto.order_status === 'No Show' ? 'ORDER_NO_SHOW' : 'ORDER_CANCELLED',
+        );
 
         order.pickup_code = null;
 
@@ -978,44 +603,215 @@ export class OrdersService {
         }
       }
 
-<<<<<<< HEAD
-      order.order_status = dto.order_status;
-
-      await orderRepo.save(order);
-
-      // Notify customer about order status update.
-      const notificationRepo =
-        manager.getRepository(Notification);
-=======
-      if (dto.order_status === 'Picked Up') {
-        order.merchant_handover_at = new Date();
-      }
-
       order.order_status = dto.order_status;
       await orderRepo.save(order);
 
-      // Notify customer about order status update
       const notificationRepo = manager.getRepository(Notification);
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 
       await notificationRepo.save(
         notificationRepo.create({
           type: 'ORDER_STATUS',
-<<<<<<< HEAD
-          message:
-            `Your order #${id} is now ${dto.order_status}.`,
+          title: 'Order Status Updated',
+          message: `Your order #${id} is now ${dto.order_status}.`,
           user: {
             userId: order.user_id,
           } as User,
-=======
-          message: `Your order #${id} is now ${dto.order_status}.`,
-          user: { userId: order.user_id } as User,
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
           relatedOrderId: id,
         }),
       );
 
       return `Order status updated to ${dto.order_status} for order ${id}`;
+    });
+  }
+
+  // FR-32 / FR-45: orders that contain the merchant's products or bundles
+  async getMerchantOrders(merchantId: number): Promise<OrderEntity[]> {
+    return this.orderRepo
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'items')
+      .where(
+        `EXISTS (
+          SELECT 1 FROM "Order_Item" oi
+          LEFT JOIN product_listing pl ON pl.listing_id = oi.listing_id
+          LEFT JOIN product_bundle pb ON pb.bundle_id = oi.bundle_id
+          WHERE oi.order_id = "order".order_id
+            AND (pl.merchant_id = :merchantId OR pb.merchant_id = :merchantId)
+        )`,
+        { merchantId },
+      )
+      .orderBy('order.order_id', 'DESC')
+      .getMany();
+  }
+
+  // FR-43 / FR-44: pickup location, instructions and code for the customer
+  async getPickupInfo(orderId: number, userId: number) {
+    const order = await this.orderRepo.findOne({
+      where: { order_id: orderId },
+    });
+    if (!order || order.user_id !== userId) {
+      throw new NotFoundException(`Order ${orderId} not found`);
+    }
+
+    const merchantId = await getOrderMerchantId(this.dataSource.manager, orderId);
+    const merchant = merchantId
+      ? await this.dataSource
+          .getRepository(Merchant)
+          .findOne({ where: { merchantId } })
+      : null;
+    const zone = await this.dataSource
+      .getRepository(ServiceZone)
+      .findOne({ where: { zoneId: order.zone_id } });
+
+    // The code is shown only once the order is paid and not yet collected
+    const showCode = ['Confirmed', 'Preparing', 'Ready for Pickup'].includes(
+      order.order_status,
+    );
+
+    return {
+      order_id: order.order_id,
+      order_status: order.order_status,
+      fulfillment_type: order.fulfillment_type ?? 'pickup',
+      pickup_code: showCode ? order.pickup_code : null,
+      reservation_expires_at: order.reservation_expires_at,
+      zone: zone ? { zoneId: zone.zoneId, zoneName: zone.zoneName } : null,
+      merchant: merchant
+        ? {
+            merchantId: merchant.merchantId,
+            businessName: merchant.businessName,
+            contactPhone: merchant.contactPhone,
+            pickupAddress: merchant.pickupAddress,
+            pickupInstructions: merchant.pickupInstructions,
+          }
+        : null,
+      instructions:
+        'Go to the pickup address when the order is Ready for Pickup and show your pickup code to the merchant.',
+    };
+  }
+
+  // FR-46: cancel unpaid orders whose reservation has expired and release stock.
+  // Runs automatically every 5 minutes and can be triggered by an administrator.
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async releaseExpiredReservations() {
+    const expired = await this.orderRepo.find({
+      where: {
+        order_status: 'Pending Payment',
+        reservation_expires_at: LessThan(new Date()),
+      },
+    });
+
+    let released = 0;
+    for (const candidate of expired) {
+      await this.dataSource.transaction(async (manager) => {
+        const order = await manager.getRepository(OrderEntity).findOne({
+          where: { order_id: candidate.order_id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (
+          order &&
+          order.order_status === 'Pending Payment' &&
+          order.reservation_expires_at &&
+          new Date(order.reservation_expires_at) < new Date()
+        ) {
+          await releaseExpiredReservation(manager, order);
+          released++;
+        }
+      });
+    }
+
+    return {
+      message: 'Expired reservations released',
+      checked: expired.length,
+      released,
+    };
+  }
+
+
+  // 6. Merchant confirms the customer's physical collection using the pickup code.
+  async confirmPickup(
+    orderId: number,
+    merchantId: number,
+    dto: ConfirmPickupDto,
+  ): Promise<string> {
+    return this.dataSource.transaction(async (manager) => {
+      const orderRepo = manager.getRepository(OrderEntity);
+      const itemRepo = manager.getRepository(OrderItemEntity);
+      const productRepo = manager.getRepository(Product);
+      const bundleRepo = manager.getRepository(ProductBundle);
+
+      const order = await orderRepo.findOne({
+        where: { order_id: orderId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!order) {
+        throw new NotFoundException(`Order ${orderId} not found`);
+      }
+
+      if (order.order_status !== 'Ready for Pickup') {
+        throw new BadRequestException(
+          'Only orders marked Ready for Pickup can be collected',
+        );
+      }
+
+      if (!order.pickup_code || order.pickup_code !== dto.pickup_code) {
+        throw new BadRequestException('Invalid or expired pickup code');
+      }
+
+      const items = await itemRepo.find({
+        where: { order_id: orderId },
+      });
+
+      if (items.length === 0) {
+        throw new BadRequestException('This order has no items');
+      }
+
+      // Every product and bundle in an order must belong to the merchant
+      // who is confirming the handover.
+      for (const item of items) {
+        if (item.listing_id !== null) {
+          const product = await productRepo.findOne({
+            where: { listingId: item.listing_id },
+          });
+
+          if (!product || product.merchantId !== merchantId) {
+            throw new ForbiddenException(
+              'You are not authorized to confirm pickup for this order',
+            );
+          }
+        } else if (item.bundle_id !== null) {
+          const bundle = await bundleRepo.findOne({
+            where: { bundleId: item.bundle_id },
+          });
+
+          if (!bundle || bundle.merchantId !== merchantId) {
+            throw new ForbiddenException(
+              'You are not authorized to confirm pickup for this order',
+            );
+          }
+        }
+      }
+
+      order.order_status = 'Picked Up';
+      order.pickup_time = new Date();
+      order.merchant_handover_at = new Date();
+      order.pickup_code = null;
+
+      await orderRepo.save(order);
+
+      // Notify customer that pickup was completed.
+      const notificationRepo = manager.getRepository(Notification);
+
+      await notificationRepo.save(
+        notificationRepo.create({
+          type: 'ORDER_PICKED_UP',
+          title: 'Order Collected Successfully',
+          message: `Your order #${orderId} has been collected successfully.`,
+          user: { userId: order.user_id } as User,
+          relatedOrderId: orderId,
+        }),
+      );
+
+      return `Pickup confirmed successfully for order ${orderId}`;
     });
   }
 }

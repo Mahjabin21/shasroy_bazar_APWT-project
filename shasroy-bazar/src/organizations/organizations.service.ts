@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 
 import {
   Injectable,
@@ -13,25 +12,15 @@ import { Organization } from './entities/organization.entity.js';
 import { Administrator } from '../administrator/entities/administrator.entity.js';
 import { User } from '../users/entities/user.entity.js';
 
-=======
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Organization } from './entities/organization.entity.js';
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
+import { Notification } from '../notification/entities/notification.entity.js';
 
 @Injectable()
 export class OrganizationsService {
   constructor(
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
-<<<<<<< HEAD
 
     @InjectRepository(Administrator)
     private readonly adminRepo: Repository<Administrator>,
@@ -154,40 +143,10 @@ async getAllOrganizations(): Promise<Organization[]> {
   }
 
   // UPDATE ORGANIZATION
-=======
-  ) {}
-
-  async createOrganization(org: CreateOrganizationDto): Promise<Organization> {
-    try {
-      const newOrg = await this.orgRepo.create(org);
-      return await this.orgRepo.save(newOrg);
-    } catch {
-      throw new BadRequestException('Organization creation failed');
-    }
-  }
-
-  async getAllOrganizations(): Promise<Organization[]> {
-    return await this.orgRepo.find();
-  }
-
-  async getOrganizationById(id: number): Promise<Organization> {
-    const org = await this.orgRepo.findOne({
-      where: {
-        org_id: id,
-      },
-    });
-    if (!org) {
-      throw new NotFoundException(`Organization with id ${id} not found`);
-    }
-    return org;
-  }
-
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   async updateOrganization(
     id: number,
     org: UpdateOrganizationDto,
   ): Promise<string> {
-<<<<<<< HEAD
     const existingOrg = await this.orgRepo.findOne({
       where: { org_id: id },
     });
@@ -241,8 +200,56 @@ async getAllOrganizations(): Promise<Organization[]> {
     organization.verifiedByAdmin = administrator;
 
     await this.orgRepo.save(organization);
+    await this.notifyOwner(organization, 'ORGANIZATION_VERIFIED', 'Organization verified',
+      `Your organization "${organization.org_name}" has been verified.`);
 
     return `Organization verified successfully with id ${id}`;
+  }
+
+  // Send an in-app notification to the organization owner
+  private async notifyOwner(organization: Organization, type: string, title: string, message: string) {
+    const withOwner = await this.orgRepo.findOne({
+      where: { org_id: organization.org_id },
+      relations: { user: true },
+    });
+    if (!withOwner?.user) return;
+    const repo = this.orgRepo.manager.getRepository(Notification);
+    await repo.save(repo.create({ type, title, message, user: { userId: withOwner.user.userId } as User }));
+  }
+
+  // FR-54: an applicant views the status of their own organization
+  async getMyOrganization(userId: number) {
+    const organization = await this.orgRepo.findOne({
+      where: { user: { userId } },
+    });
+    if (!organization) {
+      throw new NotFoundException('You have not registered an organization');
+    }
+    return organization;
+  }
+
+  // FR-55: administrator rejects an application with a reason
+  async rejectOrganization(id: number, adminId: number, reason: string): Promise<string> {
+    const organization = await this.orgRepo.findOne({ where: { org_id: id } });
+    if (!organization) {
+      throw new NotFoundException(`Organization with id ${id} not found`);
+    }
+    if (organization.organization_status !== 'pending') {
+      throw new ConflictException(
+        `Organization is already ${organization.organization_status}`,
+      );
+    }
+    const administrator = await this.adminRepo.findOne({ where: { adminId } });
+    if (!administrator) {
+      throw new NotFoundException(`Administrator with id ${adminId} not found`);
+    }
+    organization.organization_status = 'rejected';
+    organization.rejection_reason = reason;
+    organization.verifiedByAdmin = administrator;
+    await this.orgRepo.save(organization);
+    await this.notifyOwner(organization, 'ORGANIZATION_REJECTED', 'Organization rejected',
+      `Your organization "${organization.org_name}" was rejected. Reason: ${reason}`);
+    return `Organization rejected with id ${id}`;
   }
 
   // DELETE ORGANIZATION
@@ -258,37 +265,3 @@ async getAllOrganizations(): Promise<Organization[]> {
     return `Organization deleted with id ${id}`;
   }
 }
-=======
-    const result = (await this.orgRepo.update(id, org)).affected;
-    if (result != undefined && result > 0) {
-      return `Organization updated with id ${id}`;
-    } else {
-      throw new NotFoundException(`Organization with id ${id} not found`);
-    }
-  }
-
-    async verifyOrganization(id: number, adminId: number): Promise<string> {
-    const result = (
-      await this.orgRepo.update(id, {
-        organization_status: 'verified',
-        verified_at: new Date(),
-        verifiedByAdmin: { adminId: adminId },
-      })
-    ).affected;
-    if (result != undefined && result > 0) {
-      return `Organization verified with id ${id}`;
-    } else {
-      throw new NotFoundException(`Organization with id ${id} not found`);
-    }
-  }
-
-  async deleteOrganization(id: number): Promise<string> {
-    const result = (await this.orgRepo.delete(id)).affected;
-    if (result != null && result > 0) {
-      return `Organization deleted with id ${id}`;
-    } else {
-      throw new NotFoundException(`Organization with id ${id} not found`);
-    }
-  }
-}
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361

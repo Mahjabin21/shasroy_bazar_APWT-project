@@ -14,7 +14,8 @@ import { AdvertisingRevenueRecord } from './entities/advertising-revenue-record.
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
-
+import { ApiBearerAuth } from '@nestjs/swagger';
+@ApiBearerAuth("JWT-auth")
 @Controller('advertising-revenue')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')

@@ -8,6 +8,7 @@ import { BundlesService } from './bundles.service.js';
 import { ProductBundle } from './entities/product-bundle.entity.js';
 import { BundleItem } from './entities/bundle-item.entity.js';
 import { Product } from '../products/entities/product.entity.js';
+import { User } from '../users/entities/user.entity.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { Product } from '../products/entities/product.entity.js';
       ProductBundle,
       BundleItem,
       Product,
+      User,
     ]),
   ],
   controllers: [BundlesController],

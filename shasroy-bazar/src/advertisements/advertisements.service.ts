@@ -1,5 +1,3 @@
-<<<<<<< HEAD
-
 import {
   BadRequestException,
   ConflictException,
@@ -25,30 +23,16 @@ import { AdvertisingPaymentEntity } from './entities/advertising-payment.entity.
 import { AdvertisingRevenueRecord } from '../advertising-revenue/entities/advertising-revenue-record.entity.js';
 
 import { Organization } from '../organizations/entities/organization.entity.js';
-
+import { NotificationService } from '../notification/notification.service.js';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto.js';
 import { UpdateAdvertisementDto } from './dto/update-advertisement.dto.js';
 import { SimulateAdvertisingPaymentDto } from './dto/simulate-advertising-payment.dto.js';
-=======
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Advertisement } from './entities/advertisement.entity.js';
-import { Organization } from '../organizations/entities/organization.entity.js';
-import { CreateAdvertisementDto } from './dto/create-advertisement.dto.js';
-import { UpdateAdvertisementDto } from './dto/update-advertisement.dto.js';
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 
 @Injectable()
 export class AdvertisementsService {
   constructor(
     @InjectRepository(Advertisement)
     private readonly adRepo: Repository<Advertisement>,
-<<<<<<< HEAD
 
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
@@ -57,13 +41,11 @@ export class AdvertisementsService {
     private readonly reviewRepo: Repository<AdvertisementReview>,
 
     private readonly dataSource: DataSource,
+    private readonly notificationService: NotificationService,
   ) {}
 
   // ORGANIZATION: CREATE ADVERTISEMENT DRAFT
-  async createAdvertisement(
-    ad: CreateAdvertisementDto,
-    userId: number,
-  ) {
+  async createAdvertisement(ad: CreateAdvertisementDto, userId: number) {
     const org = await this.orgRepo.findOne({
       where: {
         user: {
@@ -93,6 +75,15 @@ export class AdvertisementsService {
       );
     }
 
+    // FR-56: a campaign cannot start in the past
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    if (startDate < startOfToday) {
+      throw new BadRequestException(
+        'Advertisement start date cannot be in the past',
+      );
+    }
+
     const newAd = this.adRepo.create({
       campaign_name: ad.campaign_name,
       content_url: ad.content_url,
@@ -112,15 +103,12 @@ export class AdvertisementsService {
     userId: number,
     dto: SimulateAdvertisingPaymentDto,
   ) {
-    return await this.dataSource.transaction(async (manager) => {
-      const advertisementRepository =
-        manager.getRepository(Advertisement);
+    const result = await this.dataSource.transaction(async (manager) => {
+      const advertisementRepository = manager.getRepository(Advertisement);
 
-      const paymentRepository =
-        manager.getRepository(AdvertisingPaymentEntity);
+      const paymentRepository = manager.getRepository(AdvertisingPaymentEntity);
 
-      const revenueRepository =
-        manager.getRepository(AdvertisingRevenueRecord);
+      const revenueRepository = manager.getRepository(AdvertisingRevenueRecord);
 
       // Check whether this payment request was already processed
       const previousPayment = await paymentRepository.findOne({
@@ -197,26 +185,21 @@ export class AdvertisementsService {
       }
 
       // Prevent another successful payment for the same advertisement
-      const existingSuccessfulPayment =
-        await paymentRepository.findOne({
-          where: {
-            advertisement: {
-              ad_id: advertisementId,
-            },
-            payment_status: 'Success',
+      const existingSuccessfulPayment = await paymentRepository.findOne({
+        where: {
+          advertisement: {
+            ad_id: advertisementId,
           },
-        });
+          payment_status: 'Success',
+        },
+      });
 
       if (existingSuccessfulPayment) {
-        throw new ConflictException(
-          'This advertisement has already been paid',
-        );
+        throw new ConflictException('This advertisement has already been paid');
       }
 
       if (Number(ad.budget) <= 0) {
-        throw new BadRequestException(
-          'Invalid advertisement payment amount',
-        );
+        throw new BadRequestException('Invalid advertisement payment amount');
       }
 
       // Generate simulated transaction reference
@@ -224,9 +207,7 @@ export class AdvertisementsService {
 
       // Determine simulated payment result
       const paymentStatus =
-        dto.simulation_result === 'success'
-          ? 'Success'
-          : 'Failed';
+        dto.simulation_result === 'success' ? 'Success' : 'Failed';
 
       // Create advertising payment record
       const payment = paymentRepository.create({
@@ -236,8 +217,7 @@ export class AdvertisementsService {
         payment_status: paymentStatus,
         provider_txn_id: providerTxnId,
         idempotency_ref: dto.idempotency_ref,
-        confirmed_at:
-          paymentStatus === 'Success' ? new Date() : null,
+        confirmed_at: paymentStatus === 'Success' ? new Date() : null,
       });
 
       const savedPayment = await paymentRepository.save(payment);
@@ -278,6 +258,23 @@ export class AdvertisementsService {
         advertisement_status: ad.ad_status,
       };
     });
+
+    // FR-58: return the payment result to the caller (was computed but not returned)
+    return result;
+  }
+
+  // ORGANIZATION: MY ADVERTISEMENTS (FR-58)
+  async getMyAdvertisements(userId: number) {
+    const org = await this.orgRepo.findOne({
+      where: { user: { userId } },
+    });
+    if (!org) {
+      throw new NotFoundException('No organization is associated with this user');
+    }
+    return await this.adRepo.find({
+      where: { organization: { org_id: org.org_id } },
+      order: { ad_id: 'DESC' },
+    });
   }
 
   // ADMIN: GET ALL ADVERTISEMENTS
@@ -286,56 +283,16 @@ export class AdvertisementsService {
       relations: {
         organization: true,
         reviewedByAdmin: true,
-=======
-    @InjectRepository(Organization)
-    private readonly orgRepo: Repository<Organization>,
-  ) {}
-
-  async createAdvertisement(ad: CreateAdvertisementDto)
-  {
-    const org = await this.orgRepo.findOne({
-      where: {
-        org_id: ad.org_id,
-      },
-    });
-    if (!org) {
-      throw new NotFoundException(`Organization with id ${ad.org_id} not found`);
-    }
-    try {
-      const newAd = await this.adRepo.create({
-        campaign_name: ad.campaign_name,
-        content_url: ad.content_url,
-        start_date: new Date(ad.start_date),
-        end_date: new Date(ad.end_date),
-        budget: ad.budget,
-        organization: org,
-      });
-      return await this.adRepo.save(newAd);
-    } catch {
-      throw new BadRequestException('Advertisement creation failed');
-    }
-  }
-
-  async getAllAdvertisements() {
-    return await this.adRepo.find({
-            relations: {
-        organization: true,
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
       },
     });
   }
 
-<<<<<<< HEAD
   // ADMIN: GET ADVERTISEMENT BY ID
   async getAdvertisementById(id: number) {
-=======
-  async getAdvertisementById(id: number){
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     const ad = await this.adRepo.findOne({
       where: {
         ad_id: id,
       },
-<<<<<<< HEAD
       relations: {
         organization: true,
         reviewedByAdmin: true,
@@ -343,35 +300,16 @@ export class AdvertisementsService {
     });
 
     if (!ad) {
-      throw new NotFoundException(
-        `Advertisement with id ${id} not found`,
-      );
+      throw new NotFoundException(`Advertisement with id ${id} not found`);
     }
 
     return ad;
   }
 
   // ADMIN: UPDATE ADVERTISEMENT
-=======
-            relations: {
-        organization: true,
-      },
-    });
-    if (!ad) {
-      throw new NotFoundException(`Advertisement with id ${id} not found`);
-    }
-    return ad;
-  }
-
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
-  async updateAdvertisement(
-    id: number,
-    ad: UpdateAdvertisementDto,
-  ) {
-<<<<<<< HEAD
+  async updateAdvertisement(id: number, ad: UpdateAdvertisementDto) {
     return await this.dataSource.transaction(async (manager) => {
-      const advertisementRepository =
-        manager.getRepository(Advertisement);
+      const advertisementRepository = manager.getRepository(Advertisement);
 
       const oldAd = await advertisementRepository.findOne({
         where: {
@@ -383,9 +321,7 @@ export class AdvertisementsService {
       });
 
       if (!oldAd) {
-        throw new NotFoundException(
-          `Advertisement with id ${id} not found`,
-        );
+        throw new NotFoundException(`Advertisement with id ${id} not found`);
       }
 
       if (oldAd.ad_status === AdvertisementStatus.REMOVED) {
@@ -397,11 +333,9 @@ export class AdvertisementsService {
       // Budget and campaign dates cannot change after payment
       if (
         oldAd.ad_status !== AdvertisementStatus.PENDING_PAYMENT &&
-        (
-          ad.budget !== undefined ||
+        (ad.budget !== undefined ||
           ad.start_date !== undefined ||
-          ad.end_date !== undefined
-        )
+          ad.end_date !== undefined)
       ) {
         throw new BadRequestException(
           'Budget and campaign dates cannot be changed after payment',
@@ -441,6 +375,7 @@ export class AdvertisementsService {
   }
 
   // COMMON: UPDATE STATUS AND SAVE REVIEW HISTORY
+
   private async reviewAdvertisement(
     id: number,
     adminId: number,
@@ -449,32 +384,22 @@ export class AdvertisementsService {
     expectedStatus: AdvertisementStatus | null,
   ) {
     if (!reason || !reason.trim()) {
-      throw new BadRequestException(
-        'A review reason is required',
-      );
+      throw new BadRequestException('A review reason is required');
     }
 
-    return await this.dataSource.transaction(async (manager) => {
-      const advertisementRepository =
-        manager.getRepository(Advertisement);
+    // First, update advertisement and save review history.
+    const result = await this.dataSource.transaction(async (manager) => {
+      const advertisementRepository = manager.getRepository(Advertisement);
 
-      const reviewRepository =
-        manager.getRepository(AdvertisementReview);
+      const reviewRepository = manager.getRepository(AdvertisementReview);
 
-      // Lock advertisement before changing its review status
       const ad = await advertisementRepository.findOne({
-        where: {
-          ad_id: id,
-        },
-        lock: {
-          mode: 'pessimistic_write',
-        },
+        where: { ad_id: id },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!ad) {
-        throw new NotFoundException(
-          `Advertisement with id ${id} not found`,
-        );
+        throw new NotFoundException(`Advertisement with id ${id} not found`);
       }
 
       if (ad.ad_status === AdvertisementStatus.REMOVED) {
@@ -483,10 +408,7 @@ export class AdvertisementsService {
         );
       }
 
-      if (
-        expectedStatus !== null &&
-        ad.ad_status !== expectedStatus
-      ) {
+      if (expectedStatus !== null && ad.ad_status !== expectedStatus) {
         throw new BadRequestException(
           `Only ${expectedStatus} advertisements can be changed to ${status}`,
         );
@@ -513,14 +435,29 @@ export class AdvertisementsService {
 
       return `Advertisement ${status} with id ${id}`;
     });
+
+    // After successful transaction, notify the advertisement owner.
+    const reviewedAd = await this.adRepo.findOne({
+      where: { ad_id: id },
+      relations: { organization: { user: true } },
+    });
+
+    const recipientUserId = reviewedAd?.organization?.user?.userId;
+
+    if (typeof recipientUserId === 'number') {
+      await this.notificationService.notifyUser(
+        recipientUserId,
+        `ADVERTISEMENT_${String(status).toUpperCase()}`,
+        'Advertisement status update',
+        `Your advertisement "${reviewedAd?.campaign_name}" is now ${status}. ${reason.trim()}`,
+      );
+    }
+
+    return result;
   }
 
   // ADMIN: APPROVE ADVERTISEMENT
-  async approveAdvertisement(
-    id: number,
-    adminId: number,
-    reason: string,
-  ) {
+  async approveAdvertisement(id: number, adminId: number, reason: string) {
     return await this.reviewAdvertisement(
       id,
       adminId,
@@ -531,11 +468,7 @@ export class AdvertisementsService {
   }
 
   // ADMIN: REJECT ADVERTISEMENT
-  async rejectAdvertisement(
-    id: number,
-    adminId: number,
-    reason: string,
-  ) {
+  async rejectAdvertisement(id: number, adminId: number, reason: string) {
     return await this.reviewAdvertisement(
       id,
       adminId,
@@ -546,11 +479,7 @@ export class AdvertisementsService {
   }
 
   // ADMIN: SUSPEND ADVERTISEMENT
-  async suspendAdvertisement(
-    id: number,
-    adminId: number,
-    reason: string,
-  ) {
+  async suspendAdvertisement(id: number, adminId: number, reason: string) {
     return await this.reviewAdvertisement(
       id,
       adminId,
@@ -561,11 +490,7 @@ export class AdvertisementsService {
   }
 
   // ADMIN: REMOVE ADVERTISEMENT
-  async removeAdvertisement(
-    id: number,
-    adminId: number,
-    reason: string,
-  ) {
+  async removeAdvertisement(id: number, adminId: number, reason: string) {
     return await this.reviewAdvertisement(
       id,
       adminId,
@@ -592,51 +517,5 @@ export class AdvertisementsService {
         reviewed_at: 'ASC',
       },
     });
-=======
-    const oldAd = await this.getAdvertisementById(id);
-
-    if (ad.org_id) {
-      const org = await this.orgRepo.findOne({
-        where: {
-          org_id: ad.org_id,
-        },
-      });
-      if (!org) {
-        throw new NotFoundException(`Organization with id ${ad.org_id} not found`);
-      }
-      oldAd.organization = org;
-    }
-    if (ad.campaign_name) oldAd.campaign_name = ad.campaign_name;
-    if (ad.content_url) oldAd.content_url = ad.content_url;
-    if (ad.start_date) oldAd.start_date = new Date(ad.start_date);
-    if (ad.end_date) oldAd.end_date = new Date(ad.end_date);
-    if (ad.budget != undefined) oldAd.budget = ad.budget;
-
-    await this.adRepo.save(oldAd);
-    return `Advertisement updated with id ${id}`;
-  }
-
-    async approveAdvertisement(id: number, adminId: number){
-    const result = (
-      await this.adRepo.update(id, {
-        ad_status: 'approved',
-        approvedByAdmin: { adminId: adminId },
-      })
-    ).affected;
-    if (result != undefined && result > 0) {
-      return `Advertisement approved with id ${id}`;
-    } else {
-      throw new NotFoundException(`Advertisement with id ${id} not found`);
-    }
-  }
-
-  async deleteAdvertisement(id: number) {
-    const result = (await this.adRepo.delete(id)).affected;
-    if (result != null && result > 0) {
-      return `Advertisement deleted with id ${id}`;
-    } else {
-      throw new NotFoundException(`Advertisement with id ${id} not found`);
-    }
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   }
 }

@@ -1,5 +1,3 @@
-
-
 import {
   Controller,
   Get,
@@ -11,6 +9,7 @@ import {
   ParseIntPipe,
   Req,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 
 import { ApiBody, ApiBearerAuth } from '@nestjs/swagger';
@@ -18,6 +17,7 @@ import { ApiBody, ApiBearerAuth } from '@nestjs/swagger';
 import { ProductsService } from './products.service.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
+import { SearchProductsDto } from './dto/search-products.dto.js';
 
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
@@ -62,8 +62,8 @@ export class ProductsController {
   // GET /products
   @Get()
   @Roles('user', 'merchant', 'admin')
-  findAll() {
-    return this.productsService.findAll();
+  findAll(@Query() filters: SearchProductsDto, @Req() req: any) {
+    return this.productsService.findAll(filters, req.user);
   }
 
   // GET /products/my
@@ -114,7 +114,8 @@ export class ProductsController {
   @Roles('user', 'merchant', 'admin')
   findOne(
     @Param('listingId', ParseIntPipe) listingId: number,
+    @Req() req: any,
   ) {
-    return this.productsService.findOne(listingId);
+    return this.productsService.findOne(listingId, req.user);
   }
 }

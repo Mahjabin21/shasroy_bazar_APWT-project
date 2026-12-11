@@ -19,7 +19,7 @@ import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RejectMerchantDto } from './dto/reject-merchant.dto.js';
 import { UpdateEkycStatusDto } from './dto/update-ekyc-status.dto.js';
-
+import { RejectProductDto } from './dto/reject-product.dto.js';
 type AuthenticatedAdminRequest = Request & {
   user: {
     adminId: number;
@@ -42,11 +42,7 @@ export class AdministratorController {
   @Roles('admin')
   adminTest() {
     return {
-<<<<<<< HEAD
       message: 'Administrators accessed this route',
-=======
-      message: 'Only administrators can access this route',
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
     };
   }
 
@@ -140,4 +136,49 @@ export class AdministratorController {
       updateEkycStatusDto,
     );
   }
+
+  // FR-66: VIEW PENDING PRODUCTS
+@Get('products/pending')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
+getPendingProducts() {
+  return this.administratorService.getPendingProducts();
+}
+
+// FR-66: APPROVE PRODUCT
+@Patch('products/:id/approve')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
+approveProduct(
+  @Param('id', ParseIntPipe) listingId: number,
+  @NestRequest() req: AuthenticatedAdminRequest,
+) {
+  return this.administratorService.approveProduct(
+    listingId,
+    req.user.adminId,
+  );
+}
+
+// FR-66: REJECT PRODUCT
+@ApiBody({
+  schema: {
+    example: {
+      reason: 'Product expiry information is unclear.',
+    },
+  },
+})
+@Patch('products/:id/reject')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
+rejectProduct(
+  @Param('id', ParseIntPipe) listingId: number,
+  @NestRequest() req: AuthenticatedAdminRequest,
+  @Body() dto: RejectProductDto,
+) {
+  return this.administratorService.rejectProduct(
+    listingId,
+    req.user.adminId,
+    dto,
+  );
+}
 }

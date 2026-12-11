@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { BadRequestException } from '@nestjs/common';
 import { UnauthorizedException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { RevokedToken } from './entities/revoked-token.entity.js';
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -28,8 +31,64 @@ export class AuthService {
     @InjectRepository(Merchant)
     private readonly merchantRepository: Repository<Merchant>,
 
+    @InjectRepository(RevokedToken)
+    private readonly revokedTokenRepository: Repository<RevokedToken>,
+
     private readonly jwtService: JwtService,
   ) {}
+
+  // FR-01: approved minimum age (SRE illustrative value 18, configurable)
+  private readonly minimumAge = Number(process.env.MIN_USER_AGE ?? 18);
+  // FR-05: failed login policy (SRE illustrative values, configurable)
+  private readonly maxLoginAttempts = Number(process.env.LOGIN_MAX_ATTEMPTS ?? 5);
+  private readonly lockMinutes = Number(process.env.LOGIN_LOCK_MINUTES ?? 15);
+
+  // FR-05: check the PIN and apply the temporary lock after repeated failures
+  private async checkPinWithLock(user: User, pin: string) {
+    if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
+      throw new UnauthorizedException(
+        'Account temporarily locked after too many failed attempts. Try again later.',
+      );
+    }
+
+    const isPinValid = await bcrypt.compare(pin, user.pinHash);
+
+    if (!isPinValid) {
+      user.failedLoginAttempts = (user.failedLoginAttempts ?? 0) + 1;
+      if (user.failedLoginAttempts >= this.maxLoginAttempts) {
+        user.lockedUntil = new Date(Date.now() + this.lockMinutes * 60 * 1000);
+        user.failedLoginAttempts = 0;
+      }
+      await this.userRepository.save(user);
+      throw new UnauthorizedException('Invalid mobile number or PIN');
+    }
+
+    if (user.failedLoginAttempts || user.lockedUntil) {
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = null;
+      await this.userRepository.save(user);
+    }
+  }
+
+  // FR-05: logout invalidates the presented token until it would expire
+  async logout(rawToken: string) {
+    const decoded: any = this.jwtService.decode(rawToken);
+    const expiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+
+    const existing = await this.revokedTokenRepository.findOneBy({ tokenHash });
+    if (!existing) {
+      await this.revokedTokenRepository.save(
+        this.revokedTokenRepository.create({ tokenHash, expiresAt }),
+      );
+    }
+
+    return {
+      message: 'Logout successful. This token can no longer be used.',
+    };
+  }
 
   // USER REGISTRATION
   async register(registerDto: RegisterDto) {
@@ -42,8 +101,21 @@ export class AuthService {
     });
 
     if (existingUser) {
-      throw new BadRequestException(
+      throw new ConflictException(
         'Mobile number is already registered',
+      );
+    }
+
+    // FR-01: applicant must meet the minimum age
+    const birthDate = new Date(registerDto.dateOfBirth);
+    if (Number.isNaN(birthDate.getTime()) || birthDate > new Date()) {
+      throw new BadRequestException('Invalid date of birth');
+    }
+    const minBirthDate = new Date();
+    minBirthDate.setFullYear(minBirthDate.getFullYear() - this.minimumAge);
+    if (birthDate > minBirthDate) {
+      throw new BadRequestException(
+        `Applicant must be at least ${this.minimumAge} years old`,
       );
     }
 
@@ -94,17 +166,8 @@ export class AuthService {
     );
    }
 
-    // Compare entered PIN with stored hashed PIN
-    const isPinValid = await bcrypt.compare(
-      loginDto.pin,
-      user.pinHash,
-    );
-
-    if (!isPinValid) {
-      throw new UnauthorizedException(
-        'Invalid mobile number or PIN',
-      );
-    }
+    // Compare entered PIN with stored hashed PIN (with FR-05 lockout)
+    await this.checkPinWithLock(user, loginDto.pin);
 
     // Information stored inside the User JWT token
     const payload = {
@@ -149,17 +212,8 @@ async merchantLogin(loginDto: LoginDto) {
     );
   }
 
-  // Verify the PIN
-  const isPinValid = await bcrypt.compare(
-    loginDto.pin,
-    user.pinHash,
-  );
-
-  if (!isPinValid) {
-    throw new UnauthorizedException(
-      'Invalid mobile number or PIN',
-    );
-  }
+  // Verify the PIN (with FR-05 lockout)
+  await this.checkPinWithLock(user, loginDto.pin);
 
   // Find the merchant linked to this user
   const merchant = await this.merchantRepository.findOne({

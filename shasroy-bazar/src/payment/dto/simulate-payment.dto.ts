@@ -5,9 +5,9 @@ import { IsIn, IsUUID } from 'class-validator';
 export class SimulatePaymentDto {
   @ApiProperty({
     example: 'bKash',
-    enum: ['bKash', 'Nagad', 'Card'],
+    enum: ['bKash', 'Nagad', 'Card', 'Bank Transfer'],
   })
-  @IsIn(['bKash', 'Nagad', 'Card'])
+  @IsIn(['bKash', 'Nagad', 'Card', 'Bank Transfer'])
   payment_method!: string;
 
   @ApiProperty({

@@ -1,0 +1,113 @@
+import { EntityManager } from 'typeorm';
+import { OrderEntity } from './entities/order.entity.js';
+import { OrderItemEntity } from './entities/order-item.entity.js';
+import { Product } from '../products/entities/product.entity.js';
+import { ProductBundle } from '../bundles/entities/product-bundle.entity.js';
+import { BundleItem } from '../bundles/entities/bundle-item.entity.js';
+import { Notification } from '../notification/entities/notification.entity.js';
+import { User } from '../users/entities/user.entity.js';
+import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
+
+// The merchant who owns an order (all items of one order belong to one
+// merchant - enforced when the order is placed).
+export async function getOrderMerchantId(
+  manager: EntityManager,
+  orderId: number,
+): Promise<number | null> {
+  const items = await manager
+    .getRepository(OrderItemEntity)
+    .find({ where: { order_id: orderId } });
+
+  for (const item of items) {
+    if (item.listing_id !== null) {
+      const product = await manager
+        .getRepository(Product)
+        .findOne({ where: { listingId: item.listing_id } });
+      if (product) return product.merchantId;
+    }
+    if (item.bundle_id !== null) {
+      const bundle = await manager
+        .getRepository(ProductBundle)
+        .findOne({ where: { bundleId: item.bundle_id } });
+      if (bundle) return bundle.merchantId;
+    }
+  }
+  return null;
+}
+
+// FR-18: return the reserved quantity of an order to available stock and
+// write an inventory audit row for each listing.
+export async function restoreOrderStock(
+  manager: EntityManager,
+  orderId: number,
+  reason: string,
+) {
+  const productRepo = manager.getRepository(Product);
+  const items = await manager
+    .getRepository(OrderItemEntity)
+    .find({ where: { order_id: orderId } });
+
+  const stockToRestore = new Map<number, number>();
+  for (const item of items) {
+    if (item.listing_id !== null) {
+      stockToRestore.set(
+        item.listing_id,
+        (stockToRestore.get(item.listing_id) ?? 0) + item.quantity,
+      );
+    }
+    if (item.bundle_id !== null) {
+      const bundleItems = await manager
+        .getRepository(BundleItem)
+        .find({ where: { bundleId: item.bundle_id } });
+      for (const bundleItem of bundleItems) {
+        const quantity = Number(bundleItem.quantity) * item.quantity;
+        stockToRestore.set(
+          bundleItem.listingId,
+          (stockToRestore.get(bundleItem.listingId) ?? 0) + quantity,
+        );
+      }
+    }
+  }
+
+  for (const [listingId, quantity] of stockToRestore) {
+    const product = await productRepo.findOne({
+      where: { listingId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (product) {
+      product.quantityAvailable = Number(product.quantityAvailable) + quantity;
+      await productRepo.save(product);
+      await recordInventoryEvent(
+        manager,
+        listingId,
+        product.merchantId,
+        quantity,
+        reason,
+        `Order #${orderId}`,
+      );
+    }
+  }
+}
+
+// FR-46: cancel an unpaid order whose reservation has expired and release
+// its stock. The order row must already be locked by the caller.
+export async function releaseExpiredReservation(
+  manager: EntityManager,
+  order: OrderEntity,
+) {
+  await restoreOrderStock(manager, order.order_id, 'RESERVATION_EXPIRED');
+  order.order_status = 'Cancelled';
+  order.pickup_code = null;
+  await manager.getRepository(OrderEntity).save(order);
+
+  const notificationRepo = manager.getRepository(Notification);
+  await notificationRepo.save(
+    notificationRepo.create({
+      type: 'ORDER_EXPIRED',
+      title: 'Reservation expired',
+      message: `Your order #${order.order_id} was cancelled because payment was not completed before the reservation expired.`,
+      user: { userId: order.user_id } as User,
+      relatedOrderId: order.order_id,
+    }),
+  );
+}

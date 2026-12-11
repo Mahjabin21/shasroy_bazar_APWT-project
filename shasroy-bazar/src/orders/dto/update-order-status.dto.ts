@@ -1,12 +1,11 @@
 import { IsIn } from 'class-validator';
 
 export const ORDER_STATUSES = [
-  'Pending',
   'Confirmed',
-  'Processing',
-  'Shipped',
-  'Delivered',
+  'Preparing',
+  'Ready for Pickup',
   'Cancelled',
+  'No Show',
 ];
 
 export class UpdateOrderStatusDto {

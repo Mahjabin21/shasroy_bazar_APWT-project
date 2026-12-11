@@ -1,19 +1,26 @@
 import { Entity,PrimaryGeneratedColumn,Column,CreateDateColumn,UpdateDateColumn,Index,ManyToOne,JoinColumn, ManyToMany, JoinTable,} from 'typeorm';
 import type { Relation } from 'typeorm';
-
+import { Administrator } from '../../administrator/entities/administrator.entity.js';
 import { Merchant } from '../../merchants/entities/merchant.entity.js';
 import { ServiceZone } from '../../service-zones/entities/service-zone.entity.js';
 
+export enum ProductModerationStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
 export enum ProductListingStatus {
   ACTIVE = 'ACTIVE',
   REMOVED = 'REMOVED',
+  // FR-17 / FR-65: temporarily hidden by an administrator (can be restored)
+  SUSPENDED = 'SUSPENDED',
 }
 
 @Entity('product_listing')
 @Index(['merchantId'])
 @Index(['listingStatus'])
 @Index(['expiryDate'])
-
+@Index(['moderationStatus'])
 
 export class Product {
   @PrimaryGeneratedColumn({ name: 'listing_id' })
@@ -73,6 +80,35 @@ export class Product {
     default: ProductListingStatus.ACTIVE,
   })
   listingStatus: ProductListingStatus;
+
+    @Column({
+    name: 'moderation_status',
+    type: 'enum',
+    enum: ProductModerationStatus,
+    default: ProductModerationStatus.PENDING,
+  })
+  moderationStatus: ProductModerationStatus;
+
+  @Column({
+    name: 'review_reason',
+    type: 'text',
+    nullable: true,
+  })
+  reviewReason: string | null;
+
+  @Column({
+    name: 'reviewed_at',
+    type: 'timestamp',
+    nullable: true,
+  })
+  reviewedAt: Date | null;
+
+  @ManyToOne(() => Administrator, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'reviewed_by_admin_id' })
+  reviewedByAdmin: Relation<Administrator> | null;
 
   @Column({ name: 'merchant_id', type: 'int' })
   merchantId: number;

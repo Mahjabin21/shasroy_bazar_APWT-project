@@ -1,9 +1,5 @@
 
-<<<<<<< HEAD
 import { ApiBearerAuth, ApiBody } from '@nestjs/swagger';
-=======
-import { ApiBody } from '@nestjs/swagger';
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 import {
   Body,
   Controller,
@@ -25,10 +21,7 @@ import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 
 @Controller('donations')
-<<<<<<< HEAD
 @ApiBearerAuth('JWT-auth')
-=======
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
 export class DonationsController {
   constructor(private readonly donationsService: DonationsService) {}
 
@@ -72,11 +65,7 @@ export class DonationsController {
 
   @Get('my-donations')
   @UseGuards(JwtAuthGuard, RolesGuard)
-<<<<<<< HEAD
   @Roles('user','merchant')
-=======
-  @Roles('user')
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
   async getUserDonations(@Req() req: any): Promise<Donation[]> {
     return await this.donationsService.getUserDonations(req.user.userId);
   }

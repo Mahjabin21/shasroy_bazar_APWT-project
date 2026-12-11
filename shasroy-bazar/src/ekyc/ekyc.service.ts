@@ -1,4 +1,3 @@
-
 import {
   Injectable,
   NotFoundException,
@@ -7,7 +6,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
+import { NotificationService } from '../notification/notification.service.js';
 import { EkycVerification } from './entities/ekyc-verification.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { SubmitEkycDto } from './dto/submit-ekyc.dto.js';
@@ -20,13 +19,11 @@ export class EkycService {
 
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly notificationService: NotificationService,
   ) {}
 
   // Submit eKYC information
-  async submitEkyc(
-    userId: number,
-    submitEkycDto: SubmitEkycDto,
-  ) {
+  async submitEkyc(userId: number, submitEkycDto: SubmitEkycDto) {
     const user = await this.userRepository.findOne({
       where: { userId },
     });
@@ -42,7 +39,9 @@ export class EkycService {
       },
     });
 
-    if (existingEkyc) {
+    // FR-02: a rejected application may be corrected and resubmitted;
+    // pending or verified applications cannot be submitted again
+    if (existingEkyc && existingEkyc.verificationStatus !== 'rejected') {
       throw new ConflictException(
         'eKYC has already been submitted for this user',
       );
@@ -55,19 +54,21 @@ export class EkycService {
       },
     });
 
-    if (duplicateNid) {
+    if (duplicateNid && duplicateNid.ekycId !== existingEkyc?.ekycId) {
       throw new ConflictException(
         'This NID is already associated with another account',
       );
     }
 
-    const ekyc = this.ekycRepository.create({
+    const ekyc = existingEkyc ?? this.ekycRepository.create();
+    Object.assign(ekyc, {
       nidNumber: submitEkycDto.nidNumber,
       nidFrontUrl: submitEkycDto.nidFrontUrl,
       nidBackUrl: submitEkycDto.nidBackUrl,
       selfieUrl: submitEkycDto.selfieUrl,
       consentTimestamp: new Date(),
       verificationStatus: 'pending',
+      decisionTimestamp: null,
       user,
     });
 
@@ -76,6 +77,11 @@ export class EkycService {
     // Update the user's eKYC status
     user.ekycStatus = 'pending';
     await this.userRepository.save(user);
+    await this.notificationService.notifyAdmins(
+      'NEW_EKYC_SUBMISSION',
+      'New eKYC submission',
+      `User ${userId} submitted an eKYC verification request (ID: ${ekyc.ekycId}).`,
+    );
 
     return {
       message: 'eKYC submitted successfully and is pending verification',
@@ -92,9 +98,7 @@ export class EkycService {
     });
 
     if (!ekyc) {
-      throw new NotFoundException(
-        'No eKYC submission found for this user',
-      );
+      throw new NotFoundException('No eKYC submission found for this user');
     }
 
     return {

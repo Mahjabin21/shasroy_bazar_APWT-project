@@ -1,6 +1,3 @@
-
-
-
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -43,6 +40,10 @@ export class Notification {
   // Merchant notification
   @Column({ name: 'merchant_id', type: 'integer', nullable: true })
   merchantId: number | null;
+
+  // Admin notification
+  @Column({ name: 'admin_id', type: 'integer', nullable: true })
+  adminId: number | null;
 
   @ManyToOne(() => Product, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({

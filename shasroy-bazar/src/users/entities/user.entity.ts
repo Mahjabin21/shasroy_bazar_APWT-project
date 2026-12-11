@@ -67,6 +67,21 @@ export class User {
     default: () => 'CURRENT_TIMESTAMP',
   })
   createdAt: Date;
+
+  // FR-05: failed login counter and temporary lock (added by FR audit)
+  @Column({
+    name: 'failed_login_attempts',
+    type: 'int',
+    default: 0,
+  })
+  failedLoginAttempts: number;
+
+  @Column({
+    name: 'locked_until',
+    type: 'timestamp',
+    nullable: true,
+  })
+  lockedUntil: Date | null;
   
 @OneToOne(() => EkycVerification, (ekyc) => ekyc.user)
 ekycVerification: Relation <EkycVerification>;

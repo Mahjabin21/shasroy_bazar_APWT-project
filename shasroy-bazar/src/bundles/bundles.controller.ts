@@ -59,6 +59,13 @@ export class BundlesController {
     return this.bundlesService.findByMerchant(req.user.merchantId);
   }
 
+  // GET /bundles/available  (FR-27: customer bundle browsing)
+  @Get('available')
+  @Roles('user')
+  findAvailable(@Req() req: any) {
+    return this.bundlesService.findAvailableForCustomer(req.user.userId);
+  }
+
   // GET /bundles/:bundleId
   @Get(':bundleId')
   findOne(

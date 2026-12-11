@@ -1,4 +1,4 @@
-import { Controller, Body, Post, UseGuards } from '@nestjs/common';
+import { Controller, Body, Post, UseGuards, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -8,7 +8,6 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ApiBody } from '@nestjs/swagger';
 
 @ApiTags('Auth')
-@Controller('auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -57,7 +56,6 @@ export class AuthController {
     },
   },
 })
-@Post('merchant-login')
   @Post('merchant-login')
   merchantLogin(@Body() loginDto: LoginDto) {
     return this.authService.merchantLogin(loginDto);
@@ -81,9 +79,9 @@ export class AuthController {
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
-  logout() {
-    return {
-      message: 'Logout successful. Please delete the access token on the client.',
-    };
+  logout(@Req() req: any) {
+    const authHeader: string = req.headers?.authorization ?? '';
+    const rawToken = authHeader.replace(/^Bearer\s+/i, '');
+    return this.authService.logout(rawToken);
   }
 }

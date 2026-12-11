@@ -14,6 +14,12 @@ import { randomUUID } from 'node:crypto';
 import { PaymentEntity } from './entities/payment.entity.js';
 import { OrderEntity } from '../orders/entities/order.entity.js';
 import { SimulatePaymentDto } from './dto/simulate-payment.dto.js';
+import { Notification } from '../notification/entities/notification.entity.js';
+import { User } from '../users/entities/user.entity.js';
+import {
+  getOrderMerchantId,
+  releaseExpiredReservation,
+} from '../orders/order-helpers.js';
 
 @Injectable()
 export class PaymentsService {
@@ -30,7 +36,7 @@ export class PaymentsService {
     userId: number,
     dto: SimulatePaymentDto,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const result: any = await this.dataSource.transaction(async (manager) => {
       const orderRepository = manager.getRepository(OrderEntity);
       const paymentRepository = manager.getRepository(PaymentEntity);
 
@@ -90,6 +96,17 @@ export class PaymentsService {
       }
 
       // Only pending-payment orders can be paid
+      // FR-46 / FR-33: no payment after the reservation has expired.
+      // The order is cancelled and its stock released (committed), then 409.
+      if (
+        order.order_status === 'Pending Payment' &&
+        order.reservation_expires_at &&
+        new Date(order.reservation_expires_at) < new Date()
+      ) {
+        await releaseExpiredReservation(manager, order);
+        return { reservationExpired: true };
+      }
+
       if (order.order_status !== 'Pending Payment') {
         throw new ConflictException(
           `Payment cannot be made for an order with status: ${order.order_status}`,
@@ -147,6 +164,35 @@ export class PaymentsService {
         await orderRepository.save(order);
       }
 
+      // FR-69 / FR-71: payment notifications
+      const notificationRepo = manager.getRepository(Notification);
+      await notificationRepo.save(
+        notificationRepo.create({
+          type: paymentStatus === 'Success' ? 'PAYMENT_SUCCESS' : 'PAYMENT_FAILED',
+          title: paymentStatus === 'Success' ? 'Payment successful' : 'Payment failed',
+          message:
+            paymentStatus === 'Success'
+              ? `Payment of ${amount} BDT for order #${orderId} was successful. Your order is confirmed.`
+              : `Payment for order #${orderId} failed. You can retry before the reservation expires.`,
+          user: { userId: order.user_id } as User,
+          relatedOrderId: orderId,
+        }),
+      );
+      if (paymentStatus === 'Success') {
+        const merchantId = await getOrderMerchantId(manager, orderId);
+        if (merchantId) {
+          await notificationRepo.save(
+            notificationRepo.create({
+              type: 'PAYMENT_RECEIVED',
+              title: 'Order paid',
+              message: `Order #${orderId} has been paid (${amount} BDT). Please prepare it for pickup.`,
+              merchantId,
+              relatedOrderId: orderId,
+            }),
+          );
+        }
+      }
+
       return {
         message:
           paymentStatus === 'Success'
@@ -165,6 +211,14 @@ export class PaymentsService {
         order_status: order.order_status,
       };
     });
+
+    if (result?.reservationExpired) {
+      throw new ConflictException(
+        'The reservation for this order has expired. The order was cancelled and the stock released.',
+      );
+    }
+
+    return result;
   }
 
   // GET ALL PAYMENTS BELONGING TO A CUSTOMER

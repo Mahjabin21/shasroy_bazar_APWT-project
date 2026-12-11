@@ -14,6 +14,7 @@ import { ApiBody, ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrdersService } from './orders.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
+import { ConfirmPickupDto } from './dto/confirm-pickup.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -29,27 +30,13 @@ export class OrdersController {
   @ApiBody({
     schema: {
       example: {
-<<<<<<< HEAD
         zone_id: 2,
-        fulfillment_type: 'pickup',
         items: [
           {
             listing_id: 3,
             quantity: 2,
           },
         ],
-=======
-        zone_id: 1,
-        fulfillment_type: 'delivery',
-        items: [
-          {
-            listing_id: 1,
-            quantity: 2,
-          },
-        ],
-        delivery_address: 'House 10, Road 2, Dhaka',
-        recipient_phone: '01712345678',
->>>>>>> a9c1a7ad7c6549643db90629e34165a48dc5a361
       },
     },
   })
@@ -84,18 +71,57 @@ export class OrdersController {
   @ApiBody({
     schema: {
       example: {
-        order_status: 'Confirmed',
+        order_status: 'Preparing',
       },
     },
   })
   @Patch('update-status/:id')
-  @Roles('admin')
-  @ApiOperation({ summary: 'Update order status (admin)' })
+  @Roles('merchant')
+  @ApiOperation({ summary: 'Update order status (merchant)' })
   updateOrderStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateOrderStatusDto,
+    @Req() req: any,
   ) {
-    return this.ordersService.updateOrderStatus(id, dto);
+    return this.ordersService.updateOrderStatus(id, dto, req.user.merchantId);
+  }
+
+  // FR-32 / FR-45: merchant sees orders for its own products
+  @Get('merchant/my')
+  @Roles('merchant')
+  @ApiOperation({ summary: 'List orders for my products (merchant)' })
+  getMerchantOrders(@Req() req: any) {
+    return this.ordersService.getMerchantOrders(req.user.merchantId);
+  }
+
+  // FR-46: release expired unpaid reservations now (also runs every 5 minutes)
+  @Post('release-expired-reservations')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Cancel expired unpaid reservations and release stock (admin)' })
+  releaseExpiredReservations() {
+    return this.ordersService.releaseExpiredReservations();
+  }
+
+  // FR-43: pickup location, instructions and code
+  @Get(':id/pickup-info')
+  @Roles('user')
+  @ApiOperation({ summary: 'Pickup location, instructions and code (order owner)' })
+  getPickupInfo(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.ordersService.getPickupInfo(id, req.user.userId);
+  }
+
+
+  @Post(':id/confirm-pickup')
+  @Roles('merchant')
+  @ApiOperation({
+    summary: 'Confirm customer collection using the pickup code (merchant)',
+  })
+  confirmPickup(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: ConfirmPickupDto,
+  ) {
+    return this.ordersService.confirmPickup(id, req.user.merchantId, dto);
   }
 
   @Get(':id')
