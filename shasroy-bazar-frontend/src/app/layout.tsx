@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import localFont from "next/font/local";
+import "./globals.css";
+
+// text
+const dmSans = localFont({
+  src: "./fonts/DMSans.woff2",
+  weight: "100 1000",
+  variable: "--font-dm-sans",
+});
+
+// headings
+const frankRuhl = localFont({
+  src: "./fonts/FrankRuhlLibre.woff2",
+  weight: "300 900",
+  variable: "--font-frank-ruhl",
+});
+
+export const metadata: Metadata = {
+  title: "Shasroy Bazar",
+  description: "Zone-based surplus food and medicine marketplace",
+};
+
+// Laptops and PCs: the pages are designed for a 1920 x 1080 screen.
+// On any other desktop size the whole page is scaled to fit the width,
+// so it looks the same everywhere. Tablets and phones keep their own layout.
+const fitScreen = `
+function fitScreen() {
+    var width = window.innerWidth
+    var zoom = (width >= 1280) ? width / 1920 : 1
+    document.documentElement.style.zoom = String(zoom)
+    // full-height pages divide by the zoom so they still fill the screen
+    document.documentElement.style.setProperty("--zoom", String(zoom))
+}
+fitScreen()
+window.addEventListener("resize", fitScreen)
+
+// light or dark theme: the saved choice, otherwise the computer's setting
+var theme = localStorage.getItem("theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+document.documentElement.classList.toggle("dark", theme == "dark")
+`
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className={`${dmSans.variable} ${frankRuhl.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: fitScreen }}></script>
+      </head>
+      <body className="min-h-full font-sans">{children}</body>
+    </html>
+  );
+}
