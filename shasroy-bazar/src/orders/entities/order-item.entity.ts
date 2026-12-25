@@ -4,12 +4,14 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 
 import type { Relation } from 'typeorm';
 import { OrderEntity } from './order.entity.js';
 
 @Entity({ name: 'Order_Item' })
+@Index(['order_id'])
 export class OrderItemEntity {
   @PrimaryGeneratedColumn()
   item_id!: number;
@@ -32,4 +34,7 @@ export class OrderItemEntity {
 
   @Column({ type: 'integer', nullable: true })
   bundle_id!: number | null;
+
+  // Not a database column: product or bundle name, filled in by addItemNames()
+  item_name?: string;
 }

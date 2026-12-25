@@ -1,4 +1,4 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { OrderEntity } from './entities/order.entity.js';
 import { OrderItemEntity } from './entities/order-item.entity.js';
 import { Product } from '../products/entities/product.entity.js';
@@ -110,4 +110,34 @@ export async function releaseExpiredReservation(
       relatedOrderId: order.order_id,
     }),
   );
+}
+
+// Fill in the product or bundle name of every order item, so that the
+// order screens can show names instead of ids.
+export async function addItemNames(
+  manager: EntityManager,
+  orders: OrderEntity[],
+): Promise<OrderEntity[]> {
+  const items = orders.flatMap((order) => order.items);
+  const listingIds = items.flatMap((item) => item.listing_id ?? []);
+  const bundleIds = items.flatMap((item) => item.bundle_id ?? []);
+
+  const products = await manager
+    .getRepository(Product)
+    .find({ where: { listingId: In(listingIds) } });
+  const bundles = await manager
+    .getRepository(ProductBundle)
+    .find({ where: { bundleId: In(bundleIds) } });
+
+  for (const item of items) {
+    if (item.listing_id !== null) {
+      const product = products.find((p) => p.listingId === item.listing_id);
+      item.item_name = product?.productName ?? `Product #${item.listing_id}`;
+    } else {
+      const bundle = bundles.find((b) => b.bundleId === item.bundle_id);
+      item.item_name = bundle?.bundleName ?? `Bundle #${item.bundle_id}`;
+    }
+  }
+
+  return orders;
 }

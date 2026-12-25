@@ -7,6 +7,7 @@ import {
   JoinColumn,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 import { User } from '../../users/entities/user.entity.js';
@@ -24,6 +25,8 @@ export enum ComplaintStatus {
 }
 
 @Entity('complaints')
+@Index(['submittedByUser'])
+@Index(['submittedByMerchant'])
 export class Complaint {
   @PrimaryGeneratedColumn({ name: 'complaint_id' })
   complaintId: number;

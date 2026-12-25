@@ -103,4 +103,12 @@ export class MerchantsController {
   getMyDocuments(@NestRequest() req: AuthenticatedMerchantRequest) {
     return this.merchantsService.getMyDocuments(req.user.userId);
   }
+
+  // FR-06: view own assigned service zones
+  @Get('zones')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('merchant')
+  getMyZones(@NestRequest() req: AuthenticatedMerchantRequest) {
+    return this.merchantsService.getMyZones(req.user.userId);
+  }
 }

@@ -4,6 +4,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Index,
 } from 'typeorm';
 import type { User } from '../../users/entities/user.entity.js';
 import type { Merchant } from '../../merchants/entities/merchant.entity.js';
@@ -12,6 +13,8 @@ import type { ServiceZone } from '../../service-zones/entities/service-zone.enti
 import type { Organization } from '../../organizations/entities/organization.entity.js';
 
 @Entity('donation')
+@Index(['user'])
+@Index(['merchant'])
 export class Donation {
   @PrimaryGeneratedColumn()
   donation_id: number;

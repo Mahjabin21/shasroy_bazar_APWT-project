@@ -5,11 +5,14 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 
 import { OrderEntity } from '../../orders/entities/order.entity.js';
 
 @Entity({ name: 'Refund' })
+@Index(['order_id'])
+@Index(['user_id'])
 export class RefundEntity {
   @PrimaryGeneratedColumn()
   refund_id!: number;

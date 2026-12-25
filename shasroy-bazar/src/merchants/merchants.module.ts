@@ -6,8 +6,9 @@ import { Merchant } from './entities/merchant.entity.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity.js';
 import { MerchantDocument } from './entities/merchant-document.entity.js';
+import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 @Module({
-  imports: [TypeOrmModule.forFeature([Merchant, User, MerchantDocument]), NotificationModule],
+  imports: [TypeOrmModule.forFeature([Merchant, User, MerchantDocument, MerchantZone]), NotificationModule],
   controllers: [MerchantsController],
   providers: [MerchantsService],
   exports: [TypeOrmModule],

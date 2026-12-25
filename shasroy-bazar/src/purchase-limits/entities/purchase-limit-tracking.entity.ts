@@ -3,9 +3,11 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
+  Index,
 } from 'typeorm';
 
 @Entity({ name: 'Purchase_Limit_Tracking' })
+@Index(['user_id', 'listing_id'])
 export class PurchaseLimitTrackingEntity {
   @PrimaryGeneratedColumn()
   limit_id!: number;
