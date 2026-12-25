@@ -42,6 +42,7 @@ import {
   getOrderMerchantId,
   releaseExpiredReservation,
   restoreOrderStock,
+  addItemNames,
 } from './order-helpers.js';
 
 // FR-45: statuses a merchant may move an order to, by current status.
@@ -482,7 +483,7 @@ export class OrdersService {
 
   // 2. Get all orders
   async getAllOrders(): Promise<OrderEntity[]> {
-    return this.orderRepo.find({
+    const orders = await this.orderRepo.find({
       relations: {
         items: true,
       },
@@ -490,11 +491,13 @@ export class OrdersService {
         order_id: 'DESC',
       },
     });
+
+    return addItemNames(this.dataSource.manager, orders);
   }
 
   // 3. Get orders belonging to a user
   async getOrdersByUser(userId: number): Promise<OrderEntity[]> {
-    return this.orderRepo.find({
+    const orders = await this.orderRepo.find({
       where: {
         user_id: userId,
       },
@@ -505,6 +508,8 @@ export class OrdersService {
         order_id: 'DESC',
       },
     });
+
+    return addItemNames(this.dataSource.manager, orders);
   }
 
   // 4. Get a single order by ID
@@ -531,6 +536,8 @@ export class OrdersService {
     if (requester?.role === 'user' && order.user_id !== requester.userId) {
       throw new ForbiddenException('You can only view your own orders');
     }
+
+    await addItemNames(this.dataSource.manager, [order]);
 
     return order;
   }
@@ -626,7 +633,7 @@ export class OrdersService {
 
   // FR-32 / FR-45: orders that contain the merchant's products or bundles
   async getMerchantOrders(merchantId: number): Promise<OrderEntity[]> {
-    return this.orderRepo
+    const orders = await this.orderRepo
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.items', 'items')
       .where(
@@ -641,6 +648,14 @@ export class OrdersService {
       )
       .orderBy('order.order_id', 'DESC')
       .getMany();
+
+    // FR-44: only the customer may see the code. The merchant has to ask for it
+    // at handover, so it must not be part of the merchant's order list.
+    for (const order of orders) {
+      order.pickup_code = null;
+    }
+
+    return addItemNames(this.dataSource.manager, orders);
   }
 
   // FR-43 / FR-44: pickup location, instructions and code for the customer

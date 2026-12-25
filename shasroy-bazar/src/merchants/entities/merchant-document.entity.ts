@@ -5,12 +5,14 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Index,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 import { Merchant } from './merchant.entity.js';
 
 // FR-11: credentials and supporting documents submitted by a merchant
 @Entity('merchant_document')
+@Index(['merchantId'])
 export class MerchantDocument {
   @PrimaryGeneratedColumn({ name: 'document_id' })
   documentId: number;

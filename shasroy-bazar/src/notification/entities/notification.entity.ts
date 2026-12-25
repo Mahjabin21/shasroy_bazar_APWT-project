@@ -12,6 +12,8 @@ import { User } from '../../users/entities/user.entity.js';
 import { Product } from '../../products/entities/product.entity.js';
 
 @Entity('notifications')
+@Index(['user'])
+@Index(['adminId'])
 @Index(['merchantId'])
 export class Notification {
   @PrimaryGeneratedColumn({ name: 'notification_id' })

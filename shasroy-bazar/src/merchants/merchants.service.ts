@@ -10,6 +10,7 @@ import { Repository } from 'typeorm';
 import { NotificationService } from '../notification/notification.service.js';
 import { Merchant } from './entities/merchant.entity.js';
 import { MerchantDocument } from './entities/merchant-document.entity.js';
+import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 import { UpdatePickupInfoDto } from './dto/update-pickup-info.dto.js';
 import { SubmitMerchantDocumentDto } from './dto/submit-merchant-document.dto.js';
 import { User } from '../users/entities/user.entity.js';
@@ -27,6 +28,9 @@ export class MerchantsService {
 
     @InjectRepository(MerchantDocument)
     private readonly documentRepository: Repository<MerchantDocument>,
+
+    @InjectRepository(MerchantZone)
+    private readonly merchantZoneRepository: Repository<MerchantZone>,
   ) {}
 
   // Register a new Merchant
@@ -172,5 +176,24 @@ export class MerchantsService {
       order: { submittedAt: 'DESC' },
     });
     return { merchantId: merchant.merchantId, documents };
+  }
+
+  // FR-06: service zones assigned to the logged-in merchant
+  async getMyZones(userId: number) {
+    const merchant = await this.findByUser(userId);
+    const assignments = await this.merchantZoneRepository.find({
+      where: { merchantId: merchant.merchantId },
+      relations: { zone: true },
+      order: { zoneId: 'ASC' },
+    });
+
+    return {
+      merchantId: merchant.merchantId,
+      zones: assignments.map((assignment) => ({
+        zoneId: assignment.zone.zoneId,
+        zoneName: assignment.zone.zoneName,
+        zoneStatus: assignment.zone.zoneStatus,
+      })),
+    };
   }
 }

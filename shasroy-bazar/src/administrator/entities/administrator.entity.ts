@@ -1,3 +1,4 @@
+import { Exclude } from 'class-transformer';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -21,6 +22,8 @@ export class Administrator {
   @Column({ unique: true })
   email: string;
 
+  // Never sent in API responses
+  @Exclude({ toPlainOnly: true })
   @Column({ name: 'password_hash' })
   passwordHash: string;
 

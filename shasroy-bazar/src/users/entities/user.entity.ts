@@ -1,3 +1,4 @@
+import { Exclude } from 'class-transformer';
 import { Column, Entity, PrimaryGeneratedColumn,OneToOne} from 'typeorm';
 import { EkycVerification } from '../../ekyc/entities/ekyc-verification.entity.js';
 import { ManyToOne, JoinColumn } from 'typeorm';
@@ -28,6 +29,8 @@ export class User {
 })
   dateOfBirth: Date;
 
+  // Never sent in API responses
+  @Exclude({ toPlainOnly: true })
   @Column({ 
     name: 'pin_hash' 
 })

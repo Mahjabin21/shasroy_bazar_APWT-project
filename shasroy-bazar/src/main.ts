@@ -1,10 +1,17 @@
-import { NestFactory } from '@nestjs/core';
+import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { ValidationPipe } from '@nestjs/common';
+import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  // Allow the Next.js frontend (http://localhost:3001) to call this API from the browser
+  app.enableCors({
+    origin: 'http://localhost:3001',
+    methods: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'],
+    credentials: true,
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -13,6 +20,9 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  // Applies @Exclude() on entities, so PIN and password hashes are never sent in a response
+  app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
 
   const config = new DocumentBuilder()
     .setTitle('Shasroy Bazar API')

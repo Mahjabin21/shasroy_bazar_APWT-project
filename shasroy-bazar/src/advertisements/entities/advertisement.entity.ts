@@ -4,6 +4,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Index,
 } from 'typeorm';
 
 import type { Organization } from '../../organizations/entities/organization.entity.js';
@@ -20,6 +21,7 @@ export enum AdvertisementStatus {
 }
 
 @Entity('advertisement')
+@Index(['organization'])
 export class Advertisement {
   @PrimaryGeneratedColumn()
   ad_id: number;
