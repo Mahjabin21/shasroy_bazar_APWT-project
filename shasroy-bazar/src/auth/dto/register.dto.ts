@@ -1,4 +1,5 @@
-import {Equals,IsBoolean,IsDateString,IsNotEmpty,IsString,Matches} from 'class-validator';
+import {Equals,IsBoolean,IsDateString,IsEmail,IsNotEmpty,IsString,Matches,MaxLength} from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class RegisterDto {
   @IsString()
@@ -10,6 +11,16 @@ export class RegisterDto {
     message: 'Mobile number must be a valid Bangladeshi number',
   })
   mobileNumber: string;
+
+  // FR-01: verified with a code before the account is created
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @MaxLength(120)
+  email: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code from your email' })
+  emailOtp: string;
 
   @IsDateString()
   dateOfBirth: string;

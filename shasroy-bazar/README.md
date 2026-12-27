@@ -64,6 +64,12 @@ Test payments only, no real money. Add `SSLCZ_STORE_ID` and `SSLCZ_STORE_PASSWOR
 
 On the last page, choose **Success**, **Failed** or **Success with risk** (the order stays on hold). Never use a real card.
 
+### Registration code by email
+
+New customers type a 6-digit code from their email. On your own computer you do not need to set anything up: the code is shown in the backend terminal.
+
+To send real emails, create a free account at https://www.brevo.com, verify a sender address, create an API key, and add `BREVO_API_KEY` and `EMAIL_FROM` to `.env`. Never commit the key.
+
 ### Changing a table
 
 Tables change only through migrations. After you edit an entity:

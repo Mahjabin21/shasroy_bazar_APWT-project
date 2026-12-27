@@ -2,6 +2,7 @@ import { Controller, Body, Post, UseGuards, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { SendEmailOtpDto } from './dto/send-email-otp.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { AdminLoginDto } from './dto/admin-login.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -15,19 +16,34 @@ export class AuthController {
   ) {}
 
 
+  // Sends the 6-digit code that registration needs
+  @ApiBody({
+  schema: {
+    example: {
+      email: 'customer@example.com',
+      mobileNumber: '01712345678',
+    },
+  },
+})
+  @Post('register/send-code')
+  sendRegisterCode(@Body() dto: SendEmailOtpDto) {
+    return this.authService.sendRegisterCode(dto);
+  }
 
   @ApiBody({
   schema: {
     example: {
       fullName: 'Test Customer',
       mobileNumber: '01712345678',
+      email: 'customer@example.com',
+      emailOtp: '123456',
       dateOfBirth: '2002-05-15',
       pin: '1234',
       termsConsent: true,
     },
   },
 })
-  // User registration endpoint
+  // User registration endpoint (send the email code first)
   @Post('register')
   register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);

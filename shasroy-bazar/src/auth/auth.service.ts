@@ -15,6 +15,8 @@ import { User } from '../users/entities/user.entity.js';
 import { Administrator } from '../administrator/entities/administrator.entity.js';
 
 import { RegisterDto } from './dto/register.dto.js';
+import { SendEmailOtpDto } from './dto/send-email-otp.dto.js';
+import { EmailOtpService } from './email-otp.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { AdminLoginDto } from './dto/admin-login.dto.js';
 
@@ -35,6 +37,8 @@ export class AuthService {
     private readonly revokedTokenRepository: Repository<RevokedToken>,
 
     private readonly jwtService: JwtService,
+
+    private readonly emailOtpService: EmailOtpService,
   ) {}
 
   // FR-01: approved minimum age (SRE illustrative value 18, configurable)
@@ -90,21 +94,31 @@ export class AuthService {
     };
   }
 
-  // USER REGISTRATION
-  async register(registerDto: RegisterDto) {
-
-    // Check whether the mobile number already exists
+  // The mobile number and the email can each belong to one account only
+  private async checkNotRegistered(mobileNumber: string, email: string) {
     const existingUser = await this.userRepository.findOne({
-      where: {
-        mobileNumber: registerDto.mobileNumber,
-      },
+      where: [{ mobileNumber }, { email }],
     });
 
     if (existingUser) {
       throw new ConflictException(
-        'Mobile number is already registered',
+        existingUser.mobileNumber === mobileNumber
+          ? 'Mobile number is already registered. Please log in.'
+          : 'Email is already registered. Please log in.',
       );
     }
+  }
+
+  // FR-01.1: email a verification code to the applicant
+  async sendRegisterCode(dto: SendEmailOtpDto) {
+    await this.checkNotRegistered(dto.mobileNumber, dto.email);
+    return this.emailOtpService.sendCode(dto.email);
+  }
+
+  // USER REGISTRATION
+  async register(registerDto: RegisterDto) {
+
+    await this.checkNotRegistered(registerDto.mobileNumber, registerDto.email);
 
     // FR-01: applicant must meet the minimum age
     const birthDate = new Date(registerDto.dateOfBirth);
@@ -119,6 +133,9 @@ export class AuthService {
       );
     }
 
+    // FR-01.1: the last check, so a mistake above does not waste the code
+    await this.emailOtpService.useCode(registerDto.email, registerDto.emailOtp);
+
     // Hash the PIN before saving it
     const pinHash = await bcrypt.hash(registerDto.pin, 10);
 
@@ -126,13 +143,20 @@ export class AuthService {
     const user = this.userRepository.create({
       fullName: registerDto.fullName,
       mobileNumber: registerDto.mobileNumber,
+      email: registerDto.email,
       dateOfBirth: registerDto.dateOfBirth,
       pinHash: pinHash,
       termsConsent: registerDto.termsConsent,
     });
 
     // Save the user to the database
-    const savedUser = await this.userRepository.save(user);
+    // (two requests at the same moment: the database lets only one through)
+    const savedUser = await this.userRepository.save(user).catch((error) => {
+      if (error?.code === '23505') {
+        throw new ConflictException('Mobile number or email is already registered. Please log in.');
+      }
+      throw error;
+    });
 
     // Never return the PIN or PIN hash
     return {
@@ -140,6 +164,7 @@ export class AuthService {
       userId: savedUser.userId,
       fullName: savedUser.fullName,
       mobileNumber: savedUser.mobileNumber,
+      email: savedUser.email,
     };
   }
 

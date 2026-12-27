@@ -23,6 +23,15 @@ export class User {
 })
   mobileNumber: string;
 
+  // Verified with a code at registration. Empty for accounts made before this was added
+  @Column({
+    type: 'varchar',
+    length: 120,
+    unique: true,
+    nullable: true,
+  })
+  email: string | null;
+
   @Column({ 
     name: 'date_of_birth', 
     type: 'date' 
