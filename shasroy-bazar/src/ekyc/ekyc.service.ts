@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError, Raw, Repository } from 'typeorm';
 import { NotificationService } from '../notification/notification.service.js';
 import { EkycVerification } from './entities/ekyc-verification.entity.js';
 import { User } from '../users/entities/user.entity.js';
@@ -17,15 +17,45 @@ export class EkycService {
     @InjectRepository(EkycVerification)
     private readonly ekycRepository: Repository<EkycVerification>,
 
-    @InjectRepository(User)
-    private readonly userRepository: Repository<User>,
+    private readonly dataSource: DataSource,
     private readonly notificationService: NotificationService,
   ) {}
 
   // Submit eKYC information
   async submitEkyc(userId: number, submitEkycDto: SubmitEkycDto) {
-    const user = await this.userRepository.findOne({
+    const ekyc = await this.dataSource
+      .transaction((manager) => this.saveEkyc(manager, userId, submitEkycDto))
+      .catch((error) => {
+        // another account took the same NID a moment earlier
+        if (error instanceof QueryFailedError && (error.driverError as { code?: string }).code === '23505') {
+          throw new ConflictException(
+            'This NID is already associated with another account',
+          );
+        }
+        throw error;
+      });
+
+    await this.notificationService.notifyAdmins(
+      'NEW_EKYC_SUBMISSION',
+      'New eKYC submission',
+      `User ${userId} submitted an eKYC verification request (ID: ${ekyc.ekycId}).`,
+    );
+
+    return {
+      message: 'eKYC submitted successfully and is pending verification',
+      ekycStatus: ekyc.verificationStatus,
+    };
+  }
+
+  private async saveEkyc(
+    manager: EntityManager,
+    userId: number,
+    submitEkycDto: SubmitEkycDto,
+  ) {
+    // two requests of the same user wait for each other here
+    const user = await manager.findOne(User, {
       where: { userId },
+      lock: { mode: 'pessimistic_write' },
     });
 
     if (!user) {
@@ -33,7 +63,7 @@ export class EkycService {
     }
 
     // Check whether this user already submitted eKYC
-    const existingEkyc = await this.ekycRepository.findOne({
+    const existingEkyc = await manager.findOne(EkycVerification, {
       where: {
         user: { userId },
       },
@@ -47,10 +77,13 @@ export class EkycService {
       );
     }
 
-    // Check for duplicate NID
-    const duplicateNid = await this.ekycRepository.findOne({
+    // FR-04: check for duplicate NID. A 17 digit NID is the birth year + the 13 digit NID
+    // of the same person, so only the last 13 digits are compared
+    const duplicateNid = await manager.findOne(EkycVerification, {
       where: {
-        nidNumber: submitEkycDto.nidNumber,
+        nidNumber: Raw((column) => `right(${column}, 13) = right(:nid, 13)`, {
+          nid: submitEkycDto.nidNumber,
+        }),
       },
     });
 
@@ -60,7 +93,7 @@ export class EkycService {
       );
     }
 
-    const ekyc = existingEkyc ?? this.ekycRepository.create();
+    const ekyc = existingEkyc ?? manager.create(EkycVerification);
     Object.assign(ekyc, {
       nidNumber: submitEkycDto.nidNumber,
       nidFrontUrl: submitEkycDto.nidFrontUrl,
@@ -72,21 +105,13 @@ export class EkycService {
       user,
     });
 
-    await this.ekycRepository.save(ekyc);
+    await manager.save(ekyc);
 
     // Update the user's eKYC status
     user.ekycStatus = 'pending';
-    await this.userRepository.save(user);
-    await this.notificationService.notifyAdmins(
-      'NEW_EKYC_SUBMISSION',
-      'New eKYC submission',
-      `User ${userId} submitted an eKYC verification request (ID: ${ekyc.ekycId}).`,
-    );
+    await manager.save(user);
 
-    return {
-      message: 'eKYC submitted successfully and is pending verification',
-      ekycStatus: ekyc.verificationStatus,
-    };
+    return ekyc;
   }
 
   // Get eKYC verification status
