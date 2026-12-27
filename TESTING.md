@@ -46,7 +46,7 @@ npm run build && bash test/api/run-audit.sh results.json
 ## Browser check for registration
 
 1. Open http://localhost:3001/register and send the empty form: every field shows its message.
-2. Fill it in and press Continue. Without a Brevo key, the newest file in `shasroy-bazar/dev-mails` has the code.
+2. Fill it in and press Continue. Without the EmailJS settings, the newest file in `shasroy-bazar/dev-mails` has the code.
 3. Type a wrong code: the page shows the tries left.
 4. Wait for "Send a new code", use it, and check that only the new code works.
 5. Finish, then log in with the mobile number and PIN.

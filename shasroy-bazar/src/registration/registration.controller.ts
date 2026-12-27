@@ -6,7 +6,7 @@ import { RegisterDto } from './dto/register.dto.js';
 import { ResendCodeDto, VerifyRegistrationDto } from './dto/verify-registration.dto.js';
 import { RegistrationService } from './registration.service.js';
 
-// Every form and every new code sends an email, and the free email plan allows only 300 a day
+// Every form and every new code sends an email, and the free email plan allows only 200 a month
 const emailLimit = {
   default: { ttl: 60 * 60 * 1000, limit: () => Number(process.env.REGISTER_EMAILS_PER_HOUR || 30) },
 };

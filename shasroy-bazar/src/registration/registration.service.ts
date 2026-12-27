@@ -290,7 +290,7 @@ export class RegistrationService {
     return this.mailService.send(
       email,
       'Your Shasroy Bazar code',
-      `Your Shasroy Bazar registration code is ${code}\n\n` +
+      `Your Shasroy Bazar registration code is ${code}.\n\n` +
         `It works for ${minutes} minutes. Do not share it with anyone.\n` +
         'If you did not ask for this code, you can ignore this email.',
     );
