@@ -53,6 +53,17 @@ If you already have tables from before migrations, run `npm run db:reset` first.
 | Merchant | 01722222222 | 5678 |
 | Admin | admin@shasroy.com | Admin@123 |
 
+### Online payment (SSLCommerz sandbox)
+
+Test payments only, no real money. Add `SSLCZ_STORE_ID` and `SSLCZ_STORE_PASSWORD` to `.env` (free account: https://developer.sslcommerz.com) and restart the backend. Without them, only the demo payment works. Never commit these values.
+
+| Test detail | Value |
+| --- | --- |
+| Card | 4111 1111 1111 1111, CVV 111, any future expiry date |
+| OTP | 123456 or 111111 |
+
+On the last page, choose **Success**, **Failed** or **Success with risk** (the order stays on hold). Never use a real card.
+
 ### Changing a table
 
 Tables change only through migrations. After you edit an entity:

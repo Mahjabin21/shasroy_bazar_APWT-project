@@ -15,6 +15,7 @@ import { ApiBody, ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
 import { PaymentsService } from './payment.service.js';
+import { SslcommerzService } from './sslcommerz.service.js';
 import { SimulatePaymentDto } from './dto/simulate-payment.dto.js';
 
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -36,7 +37,20 @@ type AuthenticatedRequest = Request & {
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
+    private readonly sslcommerzService: SslcommerzService,
   ) {}
+
+  // Get an SSLCommerz sandbox payment page for an order
+  @Post('orders/:orderId/sslcommerz')
+  startSslcommerz(
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.sslcommerzService.startPayment(
+      orderId,
+      req.user.userId,
+    );
+  }
 
   // Simulate payment for an order
   @ApiBody({
