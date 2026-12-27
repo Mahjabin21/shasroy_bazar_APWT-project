@@ -50,7 +50,8 @@ import { PricingModule } from './pricing/pricing.module.js';
       password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASE,
       autoLoadEntities: true,
-      synchronize: true,
+      // Tables are changed only by migrations (npm run migration:run)
+      synchronize: false,
     }),
 
     AuthModule,
