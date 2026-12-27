@@ -31,6 +31,39 @@
 $ npm install
 ```
 
+## Database setup
+
+1. Copy `.env.example` to `.env` and fill in your PostgreSQL username and password.
+2. Run these in order:
+
+```bash
+$ npm run db:create       # creates the database named in .env
+$ npm run migration:run   # creates all tables
+$ npm run start:dev       # starts the backend
+$ npm run db:seed         # adds demo data (run it in a second terminal)
+```
+
+If you already have tables from before migrations, run `npm run db:reset` first. It deletes all data in your local database.
+
+### Demo accounts (local use only)
+
+| Role | Login | Password or PIN |
+| --- | --- | --- |
+| Customer | 01711111111 | 1234 |
+| Merchant | 01722222222 | 5678 |
+| Admin | admin@shasroy.com | Admin@123 |
+
+### Changing a table
+
+Tables change only through migrations. After you edit an entity:
+
+```bash
+$ npm run migration:generate -- src/database/migrations/ShortNameOfChange
+$ npm run migration:run
+```
+
+Commit the new migration file in the same Pull Request as the entity. `npm run migration:revert` undoes the last migration.
+
 ## Compile and run the project
 
 ```bash
