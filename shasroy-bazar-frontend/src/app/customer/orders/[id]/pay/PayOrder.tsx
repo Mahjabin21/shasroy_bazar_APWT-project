@@ -21,6 +21,7 @@ const returnMessages: Record<string, string> = {
     failed: "The payment failed. You can try again.",
     cancelled: "You cancelled the payment. You can try again.",
     unknown: "We could not confirm the payment with SSLCommerz. Check My payments before you pay again.",
+    review: "Your payment is being checked by SSLCommerz, so the order is on hold. Please do not pay again.",
     refund: "Your payment arrived too late for this order. Please open a complaint to get a refund.",
 }
 

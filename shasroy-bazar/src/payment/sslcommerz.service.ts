@@ -17,7 +17,7 @@ import { Notification } from '../notification/entities/notification.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { getOrderMerchantId } from '../orders/order-helpers.js';
 
-export type GatewayResult = 'paid' | 'failed' | 'cancelled' | 'refund' | 'unknown';
+export type GatewayResult = 'paid' | 'failed' | 'cancelled' | 'refund' | 'review' | 'unknown';
 
 // FR-47 / NFR14: online payment through the SSLCommerz sandbox (test money only)
 @Injectable()
@@ -164,7 +164,7 @@ export class SslcommerzService {
     }
 
     const result = await this.dataSource.transaction((manager) =>
-      this.savePaid(manager, payment, String(check.bank_tran_id || valId)),
+      this.savePaid(manager, payment, String(check.bank_tran_id || valId), String(check.risk_level) === '1'),
     );
     return { result, orderId: payment.order_id };
   }
@@ -204,6 +204,7 @@ export class SslcommerzService {
     manager: EntityManager,
     payment: PaymentEntity,
     bankTranId: string,
+    isRisky: boolean,
   ): Promise<GatewayResult> {
     // lock the order, so the customer's return and the IPN cannot both confirm it
     const order = await manager.getRepository(OrderEntity).findOne({
@@ -234,6 +235,19 @@ export class SslcommerzService {
       await this.notifyCustomer(manager, order, 'PAYMENT_NEEDS_REFUND', 'Payment needs a refund',
         `Your payment of ${current.amount} BDT for order #${order.order_id} arrived when the order was ${order.order_status}. Please open a complaint to get it refunded.`);
       return 'refund';
+    }
+
+    // SSLCommerz marked the payment as risky: keep the order on hold.
+    // If SSLCommerz clears it later, its next notice confirms the order.
+    if (isRisky) {
+      if (current.payment_status !== 'Under Review') {
+        current.payment_status = 'Under Review';
+        current.confirmed_at = null;
+        await manager.save(current);
+        await this.notifyCustomer(manager, order, 'PAYMENT_UNDER_REVIEW', 'Payment under review',
+          `Your payment of ${current.amount} BDT for order #${order.order_id} is being checked. Please do not pay again. Contact support if you need help.`);
+      }
+      return 'review';
     }
 
     current.payment_status = 'Success';
