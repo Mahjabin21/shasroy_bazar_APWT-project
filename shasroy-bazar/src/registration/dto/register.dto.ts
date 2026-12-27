@@ -23,7 +23,9 @@ export class RegisterDto {
   @MaxLength(254)
   email: string;
 
-  @IsDateString()
+  // Only a real day like 2002-05-15. The database cannot store "1995" or 30 February
+  @IsDateString({ strict: true }, { message: 'Enter a valid date of birth' })
+  @Matches(/^(19|20)\d{2}-\d{2}-\d{2}$/, { message: 'Enter a valid date of birth' })
   dateOfBirth: string;
 
   @IsString()

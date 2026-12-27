@@ -35,6 +35,7 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Fill a stranger's inbox | 60 seconds between codes, 5 codes an hour for one email, a limit for each IP address |
 | Send spam through the name field | The name is never in the email |
 | Read codes from the database | Only a hash made with the server's secret is stored |
+| Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
 ## Known risks
@@ -47,6 +48,7 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Behind a hosting proxy, all visitors look like one IP address, so 30 forms an hour would be the limit for everyone | High when hosted | Set `trust proxy` in the hosting task (S15) |
 | The free email plan has 200 emails a month. An attacker with many IP addresses could use them up, and nobody could register | Medium when hosted | Watch the usage in EmailJS. A paid plan or a CAPTCHA if it happens |
 | The EmailJS private key can send any email from our Gmail | High if it leaks | Only in `.env`, never in the frontend. Make a new one if it leaks |
+| When the database itself fails (for example it is full), NestJS writes the values of that query into the log, for every module | Medium | Separate Pull Request: one error filter that logs only the error code |
 | Limits are counted in memory, for one running backend | Low | Use a shared store if there is ever more than one |
 | CORS allows only `localhost:3001` | Setup | Change it in the hosting task (S15) |
 | No security headers (for example with `helmet`) | Low | Hosting task (S15) |

@@ -219,6 +219,15 @@ describe('Registration with an email code (e2e)', () => {
       await post('/auth/register', newForm({ emailVerifiedAt: '2026-01-01' })).expect(400);
     });
 
+    // the database refused these dates, and its error wrote the whole form with the PIN hash into the log
+    it('an impossible date of birth is refused before it reaches the database', async () => {
+      for (const dateOfBirth of ['1995', '1995-05', '1995-02-30', '0000-01-01']) {
+        const res = await post('/auth/register', newForm({ dateOfBirth })).expect(400);
+        expect(res.body.message).toContain('Enter a valid date of birth');
+      }
+      expect(mails).toHaveLength(0);
+    });
+
     it('a code from another registration does not work', async () => {
       const a = await start();
       const b = await start();
