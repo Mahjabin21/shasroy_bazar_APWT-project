@@ -7,6 +7,7 @@ import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from './auth/auth.module.js';
+import { RegistrationModule } from './registration/registration.module.js';
 import { UsersModule } from './users/users.module.js';
 import { EkycModule } from './ekyc/ekyc.module.js';
 import { ServiceZonesModule } from './service-zones/service-zones.module.js';
@@ -55,6 +56,7 @@ import { PricingModule } from './pricing/pricing.module.js';
     }),
 
     AuthModule,
+    RegistrationModule,
     UsersModule,
     EkycModule,
     ServiceZonesModule,

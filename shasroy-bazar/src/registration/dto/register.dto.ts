@@ -1,9 +1,14 @@
-import {Equals,IsBoolean,IsDateString,IsEmail,IsNotEmpty,IsString,Matches,MaxLength} from 'class-validator';
 import { Transform } from 'class-transformer';
+import { Equals, IsBoolean, IsDateString, IsEmail, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 
 export class RegisterDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
+  @Matches(/^[\p{L}\p{M}\s.,'()-]+$/u, {
+    message: 'Full name can contain only letters, spaces and . , \' - ( )',
+  })
   fullName: string;
 
   @IsString()
@@ -12,15 +17,11 @@ export class RegisterDto {
   })
   mobileNumber: string;
 
-  // FR-01: verified with a code before the account is created
+  // Stored in lower case, so A@x.com and a@x.com are the same account
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsEmail({}, { message: 'Enter a valid email address' })
-  @MaxLength(120)
+  @MaxLength(254)
   email: string;
-
-  @IsString()
-  @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code from your email' })
-  emailOtp: string;
 
   @IsDateString()
   dateOfBirth: string;

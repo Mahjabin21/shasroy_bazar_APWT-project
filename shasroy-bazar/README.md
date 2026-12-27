@@ -64,11 +64,14 @@ Test payments only, no real money. Add `SSLCZ_STORE_ID` and `SSLCZ_STORE_PASSWOR
 
 On the last page, choose **Success**, **Failed** or **Success with risk** (the order stays on hold). Never use a real card.
 
-### Registration code by email
+### Email code at registration
 
-New customers type a 6-digit code from their email. On your own computer you do not need to set anything up: the code is shown in the backend terminal.
+A new customer types a code from their email before the account is created.
 
-To send real emails, create a free account at https://www.brevo.com, verify a sender address, create an API key, and add `BREVO_API_KEY` and `EMAIL_FROM` to `.env`. Never commit the key.
+- **On your own laptop:** nothing to set up. The email is saved in the `dev-mails` folder. Open the newest file to see the code.
+- **Real emails:** make a free account at https://www.brevo.com, verify a sender address, create an API key, and put both in `.env` as `EMAIL_FROM` and `BREVO_API_KEY`. Restart the backend. Never commit the key.
+
+After you pull this change, run `npm install` and `npm run migration:run`. Accounts made before it keep working without an email.
 
 ### Changing a table
 
@@ -100,7 +103,7 @@ $ npm run start:prod
 # unit tests
 $ npm run test
 
-# e2e tests
+# integration tests (real database from .env, run the migrations first)
 $ npm run test:e2e
 
 # test coverage

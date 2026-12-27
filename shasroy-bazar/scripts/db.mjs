@@ -105,18 +105,15 @@ async function addAdmin() {
   console.log('Admin account ready');
 }
 
-// Registration needs a code from the applicant's email. Demo people have no real inbox,
-// so the code is written straight into the local database here.
-async function register(step, person) {
+// Demo users go straight into the database, because normal registration needs a code from an email
+async function addUser(fullName, mobileNumber, email, dateOfBirth, pin) {
   let client = connect(env.DB_DATABASE);
   await client.connect();
-  let hash = await bcrypt.hash('123456', 10);
   await client.query(
-    "insert into email_otp (email, code_hash, expires_at) values ($1, $2, now() + interval '5 minutes') on conflict (email) do update set code_hash = $2, expires_at = now() + interval '5 minutes', attempts = 0, blocked_until = null",
-    [person.email, hash],
+    "insert into users (full_name, mobile_number, email, email_verified_at, date_of_birth, pin_hash, terms_consent, registration_status) values ($1, $2, $3, now(), $4, $5, true, 'registered')",
+    [fullName, mobileNumber, email, dateOfBirth, await bcrypt.hash(pin, 10)],
   );
   await client.end();
-  await call(step, 'post', '/auth/register', { ...person, emailOtp: '123456', termsConsent: true });
 }
 
 async function seed() {
@@ -145,7 +142,7 @@ async function seed() {
   console.log('Zones: Dhanmondi, Mirpur');
 
   // customer: registered, eKYC verified, zone chosen
-  await register('customer register', { fullName: 'Rahim Uddin', mobileNumber: '01711111111', email: 'rahim@example.com', dateOfBirth: '1998-05-10', pin: '1234' });
+  await addUser('Rahim Uddin', '01711111111', 'customer@example.com', '1998-05-10', '1234');
   tokens.user = (await call('customer login', 'post', '/auth/login', { mobileNumber: '01711111111', pin: '1234' })).accessToken;
   await call('customer eKYC', 'post', '/ekyc/submit', { nidNumber: '1234567890', nidFrontUrl: 'https://example.com/nid-front.jpg', nidBackUrl: 'https://example.com/nid-back.jpg', selfieUrl: 'https://example.com/selfie.jpg', consent: true }, 'user');
   let pendingEkyc = await call('pending eKYC', 'get', '/administrator/ekyc/pending', null, 'admin');
@@ -154,7 +151,7 @@ async function seed() {
   console.log('Customer: Rahim Uddin');
 
   // merchant: applied, approved, zone assigned
-  await register('merchant user register', { fullName: 'Karim Ahmed', mobileNumber: '01722222222', email: 'karim@example.com', dateOfBirth: '1990-02-02', pin: '5678' });
+  await addUser('Karim Ahmed', '01722222222', 'merchant@example.com', '1990-02-02', '5678');
   tokens.merchantUser = (await call('merchant user login', 'post', '/auth/login', { mobileNumber: '01722222222', pin: '5678' })).accessToken;
   await call('merchant apply', 'post', '/merchants/register', { businessName: 'Fresh Farm Store', businessCategory: 'Grocery', contactPerson: 'Karim Ahmed', contactPhone: '01722222222', tradeLicenseRef: 'TL-2026-001', pickupAddress: 'House 5, Road 7, Dhanmondi, Dhaka', pickupInstructions: 'Ring the bell and show your pickup code' }, 'merchantUser');
   await call('merchant document', 'post', '/merchants/documents', { documentType: 'TRADE_LICENSE', documentUrl: 'https://example.com/trade-license.pdf' }, 'merchantUser');

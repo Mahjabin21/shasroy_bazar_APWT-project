@@ -10,9 +10,6 @@ import { AdministratorModule } from '../administrator/administrator.module.js';
 import { MerchantsModule } from '../merchants/merchants.module.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RevokedToken } from './entities/revoked-token.entity.js';
-import { EmailOtp } from './entities/email-otp.entity.js';
-import { EmailOtpService } from './email-otp.service.js';
-import { EmailService } from './email.service.js';
 
 @Module({
   imports: [
@@ -20,7 +17,7 @@ import { EmailService } from './email.service.js';
     ConfigModule,
     AdministratorModule,
     MerchantsModule,
-    TypeOrmModule.forFeature([RevokedToken, EmailOtp]),
+    TypeOrmModule.forFeature([RevokedToken]),
 
     PassportModule.register({
       defaultStrategy: 'jwt',
@@ -40,7 +37,7 @@ import { EmailService } from './email.service.js';
   ],
 
 controllers: [AuthController],
-providers: [AuthService, EmailOtpService, EmailService, JwtStrategy],
+providers: [AuthService, JwtStrategy],
 exports: [JwtModule, PassportModule],
 })
 export class AuthModule {}
