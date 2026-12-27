@@ -1,0 +1,206 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import axios from "axios"
+import Link from "next/link"
+import { useParams, useSearchParams } from "next/navigation"
+import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { Order, Payment, PickupInfo } from "@/lib/types"
+import StatusBadge from "@/components/StatusBadge"
+import OrderSteps from "@/components/OrderSteps"
+import CheckoutSteps from "@/components/CheckoutSteps"
+import Message from "@/components/Message"
+import Icon from "@/components/Icon"
+
+
+export default function OrderDetails() {
+
+    const params = useParams<{ id: string }>()
+    const orderId = params.id
+
+    // the payment page sends the customer here with ?paid=1
+    const justPaid = (useSearchParams().get("paid") == "1")
+
+    let [order, setOrder] = useState<Order | null>(null)
+    let [pickup, setPickup] = useState<PickupInfo | null>(null)
+    let [payments, setPayments] = useState<Payment[]>([])
+
+    let [refundReason, setRefundReason] = useState<string>("")
+    let [refundError, setRefundError] = useState<string>("")
+
+    let [success, setSuccess] = useState<string>("")
+    let [error, setError] = useState<string>("")
+
+    useEffect(() => {
+        async function loadData() {
+            try {
+                const res = await axios.get<Order>(API_URL + "/orders/" + orderId, authHeader())
+                setOrder(res.data)
+
+                const pick = await axios.get<PickupInfo>(API_URL + "/orders/" + orderId + "/pickup-info", authHeader())
+                setPickup(pick.data)
+
+                const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/payments/orders/" + orderId, authHeader())
+                setPayments(pay.data.payments)
+            }
+            catch (err) {
+                setError(getErrorMessage(err))
+            }
+        }
+
+        loadData()
+    }, [orderId])
+
+    async function requestRefund() {
+        setSuccess("")
+        setError("")
+
+        if (refundReason.trim().length < 5) {
+            setRefundError("Reason must be at least 5 characters")
+            return
+        }
+        setRefundError("")
+
+        try {
+            await axios.post(API_URL + "/refunds/request-refund", { order_id: Number(orderId), reason: refundReason.trim() }, authHeader())
+            setSuccess("Refund requested. You can follow it on the Refunds page.")
+            setRefundReason("")
+        }
+        catch (err) {
+            setError(getErrorMessage(err))
+        }
+    }
+
+    const canPay = (order != null && order.order_status == "Pending Payment")
+    const canRefund = (order != null && (order.order_status == "Picked Up" || order.order_status == "Cancelled"))
+
+
+    return (
+        <div>
+            {
+                (justPaid && order?.order_status == "Confirmed") ? (
+                    <>
+                        <CheckoutSteps current={3} />
+                        <div role="status" className="text-center mb-6">
+                            <span className="size-16 rounded-full bg-primary text-white inline-flex items-center justify-center mb-3"><Icon name="check" size={32} /></span>
+                            <h1 className="text-[28px] font-bold leading-tight">Thank you! Your order is confirmed</h1>
+                            <p className="text-muted">Payment successful. Show the pickup code to the store when you collect your order.</p>
+                        </div>
+                    </>
+                ) : (<Link href="/customer/orders" className="link">← Back to my orders</Link>)
+            }
+
+            <Message success={success} error={error} />
+
+            {
+                (order == null) ? (<p className="mt-4">Loading order...</p>) : (
+                    <div className="grid grid-cols-1 xl:grid-cols-[1fr_440px] gap-5 mt-4 items-start">
+
+                        <div className="card">
+                            <div className="card-band">
+                                Order #{order.order_id}
+                                <StatusBadge status={order.order_status} />
+                            </div>
+
+                            <div className="p-5">
+                                {
+                                    (order.order_status == "Cancelled" || order.order_status == "No Show") ? (<></>) : (
+                                        <>
+                                            <h2 className="text-base font-bold mb-3">Order progress</h2>
+                                            <OrderSteps status={order.order_status} />
+                                        </>
+                                    )
+                                }
+
+                                <h2 className="text-base font-bold mt-5 mb-1">Items ordered</h2>
+                                {
+                                    order.items.map((item) => (
+                                        <div key={item.item_id} className="flex justify-between border-b border-line py-3">
+                                            <span>{item.item_name} <span className="text-muted">× {item.quantity} (৳{item.unit_price} each)</span></span>
+                                            <span className="font-semibold">৳{(item.quantity * Number(item.unit_price)).toFixed(2)}</span>
+                                        </div>
+                                    ))
+                                }
+
+                                <div className="flex justify-between items-center rounded-[10px] bg-mint text-primary p-4 mt-4">
+                                    <span className="font-semibold">Total</span>
+                                    <span className="text-[22px] font-bold">৳{order.total_amount}</span>
+                                </div>
+                                <p className="text-[13px] text-muted mt-2">Placed {new Date(order.order_created_at).toLocaleString()} · Pickup</p>
+
+                                {
+                                    (canPay) ? (
+                                        <div className="mt-5 border-t border-line pt-5">
+                                            <p className="rounded-xl bg-gold-tint border border-gold-line text-gold-text font-medium p-3.5 mb-4">
+                                                This order is waiting for payment.
+                                                {(order.reservation_expires_at) ? " Your items are held until " + new Date(order.reservation_expires_at).toLocaleString() + "." : ""}
+                                            </p>
+                                            <Link href={"/customer/orders/" + order.order_id + "/pay"} className="btn btn-primary w-full">Pay ৳{order.total_amount} now →</Link>
+                                        </div>
+                                    ) : (<></>)
+                                }
+
+                                {
+                                    (canRefund) ? (
+                                        <div className="mt-5 border-t border-line pt-5">
+                                            <h2 className="text-base font-bold mb-2">Request a refund</h2>
+                                            <textarea className="input w-full" rows={3} placeholder="Why do you need a refund?" value={refundReason} onChange={(e) => {
+                                                setRefundReason(e.target.value)
+                                            }}></textarea>
+                                            <span className="error-text">{refundError}</span>
+                                            <button className="btn btn-gold mt-2" onClick={requestRefund}>Request refund</button>
+                                        </div>
+                                    ) : (<></>)
+                                }
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col gap-5">
+                            {
+                                (pickup) ? (
+                                    <div className="rounded-2xl bg-mint-soft border border-mint-line p-5">
+                                        <p className="flex items-center gap-2 font-bold text-primary mb-2"><Icon name="pin" size={18} /> Pickup details</p>
+                                        <p className="font-semibold">{pickup.merchant.businessName}</p>
+                                        <p>{pickup.merchant.pickupAddress ?? "Address not provided yet: call the store."}</p>
+                                        <p className="text-muted">{pickup.merchant.pickupInstructions}</p>
+                                        <p className="text-muted">Store phone: {pickup.merchant.contactPhone} · Zone: {pickup.zone.zoneName}</p>
+
+                                        {
+                                            (pickup.pickup_code) ? (
+                                                <div className="rounded-[10px] bg-surface border border-dashed border-primary p-4 my-3 text-center">
+                                                    <p className="text-[13px] text-muted">Your pickup code</p>
+                                                    <p className="text-4xl font-bold tracking-widest text-primary">{pickup.pickup_code}</p>
+                                                    <p className="text-[13px] text-muted">Show this code to the merchant when you collect the order.</p>
+                                                </div>
+                                            ) : (pickup.order_status == "Pending Payment") ? (
+                                                <p className="text-muted mt-2">Your pickup code appears here after payment.</p>
+                                            ) : (
+                                                <p className="text-muted mt-2">No pickup code to show: this order is {pickup.order_status}.</p>
+                                            )
+                                        }
+                                        <p className="text-[13px] text-muted mt-2">{pickup.instructions}</p>
+                                    </div>
+                                ) : (<></>)
+                            }
+
+                            <div className="card p-5">
+                                <h2 className="text-base font-bold mb-1">Payment attempts</h2>
+                                {(payments.length == 0) ? (<p className="text-muted">No payments yet.</p>) : (<></>)}
+                                {
+                                    payments.map((p) => (
+                                        <div key={p.payment_id} className="flex justify-between items-center border-b border-line last:border-0 py-3">
+                                            <span>{p.payment_method} · ৳{p.amount}</span>
+                                            <StatusBadge status={p.payment_status} />
+                                        </div>
+                                    ))
+                                }
+                            </div>
+
+                            <p className="text-[13px] text-muted">Need help with this order? <Link href="/complaints" className="link">Contact support</Link></p>
+                        </div>
+                    </div>
+                )
+            }
+        </div>
+    )
+}

@@ -1,0 +1,129 @@
+# Shasroy Bazar — Frontend (Next.js)
+
+Frontend for the Shasroy Bazar NestJS backend
+(<https://github.com/Mahjabin21/shasroy_bazar_APWT-project>).
+
+Built with the same setup and coding style as the course repository: Next.js 16.5 (App Router, `src/app`,
+`cacheComponents`), React 19, TypeScript, Tailwind CSS 4 and Axios.
+
+## 1. Backend changes this frontend needs
+
+Already applied in `shasroy_bazar_APWT-project-main/shasroy-bazar`:
+
+- CORS for `http://localhost:3001` (`src/main.ts`)
+- `GET /merchants/zones` (a merchant's own service zones)
+- `item_name` on order items, so orders show names instead of ids
+- pickup code removed from the merchant's order list; PIN and password hashes removed from all responses
+
+## 2. Run
+
+```bash
+# backend (port 3000)
+cd shasroy-bazar
+npm install            # the lock file is out of date, so use install, not ci
+npm run start:dev
+
+# frontend (port 3001)
+cd shasroy-bazar-frontend
+npm install
+npm run dev            # open http://localhost:3001
+```
+
+The backend address is set in one place: `src/lib/api.ts` (`API_URL`).
+
+## 3. First administrator
+
+The backend has no route to create an administrator, so add one row to the `administrator` table
+(the password must be a bcrypt hash). Example with Node from the backend folder:
+
+```bash
+node -e "require('bcrypt').hash('Admin@123',10).then(h=>console.log(h))"
+```
+
+```sql
+INSERT INTO administrator (full_name, email, password_hash, role_tier, admin_status)
+VALUES ('System Admin', 'admin@shasroy.com', '<hash from above>', 'super', 'active');
+```
+
+## 4. How to use it (demo order)
+
+1. **Admin** logs in → creates a service zone → adds market prices and a discount rule (Pricing).
+2. **Customer** registers → logs in → submits eKYC → selects a zone.
+3. A second user opens **Become a merchant** and applies; uploads a document link.
+4. **Admin** verifies the eKYC, approves the merchant and assigns it a zone (Merchants → click the store).
+5. **Merchant** logs in (Merchant login link, same mobile + PIN) → sets pickup info → adds products.
+6. **Admin** approves the products (Product moderation).
+7. **Customer** browses, adds to cart, goes to checkout, places the order, pays (simulated), and gets a 6-digit pickup code.
+8. **Merchant** marks the order Preparing → Ready for Pickup → enters the customer's code to hand over.
+9. Refunds, donations, organizations, advertisements and complaints follow the same pattern.
+
+## 5. Pages
+
+| Role | Route | Rendering |
+|---|---|---|
+| Public | `/`, `/login`, `/register` | static / CSR |
+| Customer | `/customer` dashboard, `ekyc`, `zone`, `products`, `products/[id]`, `bundles`, `cart`, `checkout`, `orders`, `orders/[id]`, `orders/[id]/pay`, `payments`, `refunds`, `donations`, `organization`, `advertisements`, `become-merchant` | CSR, product details **SSR** |
+| Merchant | `/merchant` dashboard, `profile`, `products` (with the add form), `products/[id]`, `inventory`, `expiry`, `pricing`, `bundles`, `orders`, `donations` | CSR |
+| Admin | `/admin` dashboard, `ekyc`, `merchants`, `products`, `users`, `zones`, `pricing`, `purchase-limits`, `expiry`, `orders`, `payments`, `refunds`, `donations`, `organizations`, `advertisements`, `complaints`, `reports` | CSR, dashboard and reports **SSR** |
+| Customer + Merchant | `/complaints` | CSR |
+| Everyone logged in | `/notifications` | CSR |
+
+## 6. Project structure
+
+```
+src/
+  app/               pages (one folder per route)
+  components/        Shell (server: reads the login), CustomerFrame and ShellFrame (top bar and sidebar), StatCard, Tabs, StatusBadge, Icon, ...
+  lib/api.ts         API_URL, authHeader(), getErrorMessage(), isNotFound()
+  lib/auth.ts        saves the login token, role and name in cookies
+  lib/cart.ts        cart kept in localStorage until the order is placed
+  lib/menu.ts        sidebar links and page titles for each role
+  lib/report.ts      type of the admin report
+  lib/types.ts       TypeScript types for every backend response
+  proxy.ts           redirects to /login when the role does not match the page
+```
+
+## 7. Admin charts
+
+The charts are our own components, drawn with plain SVG and Tailwind (no chart package):
+
+| Chart | Component | Used for |
+|---|---|---|
+| Line | `LineChart` | sales per day (change over time) |
+| Bar | `BarChart`, `Bars` | orders per day, orders by status, best-selling products, sales by zone |
+| Pie | `PieChart` | parts of a whole: eKYC, payments, products, complaints ... |
+| Scatter | `ScatterChart` | days until expiry against stock, one dot for each product |
+
+`src/lib/chartData.ts` prepares the numbers and `src/lib/chartColors.ts` gives every status its colour.
+
+## 8. Screen size
+
+Laptop and PC pages are designed for a 1920 x 1080 screen. A small script in `src/app/layout.tsx`
+scales the whole page to the screen width (for example 80% on a 1536 px screen), so every desktop
+shows the same layout. Below 1280 px (tablets and phones) the normal responsive layout is used.
+
+## 9. Light and dark theme
+
+The sun / moon button in the header switches the theme; the choice is saved in the browser
+(first visit follows the computer's light/dark setting). All colours are named in
+`src/app/globals.css`: the light values in `@theme`, the dark values under `.dark`, so pages use
+names like `bg-surface`, `text-ink`, `bg-band` and both themes follow automatically.
+The logo has a light version for dark backgrounds (`public/logo-dark.png`, see `components/Logo.tsx`).
+
+## 10. Design
+
+The theme (warm cream, leaf green, yellow accent, serif headings) is kept in one place: `src/app/globals.css`
+(`--color-primary`, `--color-cream`, `--color-sun`, `.card`, `.btn`, `.panel`, `.input`, `.table` ...).
+Change a colour there to change it on every page.
+
+Products show the merchant's photo link. Without a photo, `src/lib/foodArt.ts` picks a real photo from `public/photos`
+(Unsplash, free licence; sources in `public/photos/LICENSE.txt`). The banners and category tiles use the same photos. Fonts: DM Sans and Frank Ruhl Libre (SIL Open Font License).
+
+In Figma but not built, because the backend has no route for them: merchant Payouts, merchant Advertisements
+(ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map, file upload.
+
+## 11. Notes
+
+- Login is stored in cookies (not httpOnly) so both client pages and server pages can read it.
+- `prefer-const` is turned off in `eslint.config.mjs` because the course style is `let [x, setX] = useState()`.
+- Photos and documents are entered as links, because the backend stores URLs (it has no file upload).

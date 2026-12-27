@@ -1,0 +1,206 @@
+@import "tailwindcss";
+
+/* dark: utilities apply when <html> has the class "dark" (set by the theme button) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Theme: warm cream, leaf green and a yellow accent, with serif headings.
+   Change a colour here and it changes on every page. */
+@theme {
+  --font-sans: var(--font-dm-sans), system-ui, "Segoe UI", Arial, sans-serif;
+  --font-serif: var(--font-frank-ruhl), Georgia, "Times New Roman", serif;
+
+  --color-primary: #3b6d1c;
+  --color-primary-dark: #2b5313;
+  --color-sun: #ffc940;
+  --color-gold: #ffc940;
+  --color-gold-text: #7a5200;
+  --color-gold-tint: #fff4d6;
+  --color-gold-line: #f3dfa6;
+  --color-mint: #edf4e3;
+  --color-mint-soft: #f6faf0;
+  --color-mint-line: #d8e6c5;
+  --color-cream: #faf3e3;
+  --color-page: #fffdf8;
+  --color-line: #ebe4d3;
+  --color-ink: #1d2b1a;
+  --color-muted: #626a5c;
+  --color-danger: #b42318;
+
+  --color-surface: #ffffff;   /* cards, inputs, tables */
+  --color-header: #fdf8ee;    /* top bar */
+  --color-heading: #12301a;   /* h1, h2, h3 */
+  --color-hero: #f8ecd6;      /* home banner */
+  --color-sage: #f3f3e2;      /* "Give a meal" box */
+  --color-band: #3b6d1c;      /* big green areas: footer, banners */
+
+  /* chart colours (checked for colour-blind readers) */
+  --color-chart-green: #2f7016;
+  --color-chart-yellow: #e6a512;
+  --color-chart-blue: #2b5fb0;
+  --color-chart-red: #d9506a;
+  --color-chart-purple: #b06fd0;
+  --color-chart-gray: #a3a396;
+}
+
+/* Dark theme: the same names with darker backgrounds and lighter text,
+   so every page and component follows the theme without extra classes. */
+.dark {
+  color-scheme: dark;
+
+  --color-primary: #4f8c2b;
+  --color-primary-dark: #3b6d1c;
+  --color-gold-text: #f2c75c;
+  --color-gold-tint: #2b2412;
+  --color-gold-line: #4d3f1c;
+  --color-mint: #213120;
+  --color-mint-soft: #192417;
+  --color-mint-line: #2e4526;
+  --color-cream: #1c2619;
+  --color-page: #0f150e;
+  --color-line: #2a3426;
+  --color-ink: #e6ece0;
+  --color-muted: #a2ab99;
+  --color-danger: #f0786b;
+
+  --color-surface: #172015;
+  --color-header: #131b11;
+  --color-heading: #eef4e6;
+  --color-hero: #1e2918;
+  --color-sage: #1d2619;
+  --color-band: #1f3a14;
+
+  --color-chart-green: #62aa3c;
+  --color-chart-yellow: #e6a512;
+  --color-chart-blue: #5b8fe0;
+  --color-chart-red: #ec6f86;
+  --color-chart-purple: #c48ae0;
+  --color-chart-gray: #7d8476;
+
+  /* status badges and warnings */
+  --color-amber-100: #3a2d0e;
+  --color-amber-800: #f3cf7a;
+  --color-red-50: #2d1513;
+  --color-red-100: #3b1a17;
+  --color-red-200: #5c2a24;
+  --color-red-800: #f4a197;
+  --color-blue-100: #16243d;
+  --color-blue-800: #a9c4f5;
+  --color-gray-100: #232a21;
+  --color-gray-500: #8b9384;
+  --color-gray-600: #a2ab99;
+}
+
+/* photos are dimmed a little so they do not glare on the dark page */
+.dark img.photo {
+  filter: brightness(0.88);
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-serif);
+    color: var(--color-heading);
+  }
+}
+
+/* Small set of shared styles, so every page looks the same */
+@layer components {
+  .card {
+    @apply bg-surface border border-line rounded-2xl;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-[10px] border border-transparent text-[13px] font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap;
+  }
+  .btn:disabled {
+    @apply opacity-50 cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-primary text-white hover:bg-primary-dark;
+  }
+  .btn-mint {
+    @apply bg-mint text-primary hover:bg-mint-line;
+  }
+  .btn-gold {
+    @apply bg-gold-tint border-gold-line text-gold-text hover:bg-gold-line;
+  }
+  .btn-gold-solid {
+    @apply bg-sun text-[#1d2b1a] hover:bg-[#f5b91f];
+  }
+  .btn-outline {
+    @apply bg-transparent border-primary text-heading hover:bg-surface;
+  }
+  .btn-white {
+    @apply bg-surface border-line text-ink hover:bg-page;
+  }
+  .btn-danger {
+    @apply bg-surface border-line text-danger hover:bg-red-50;
+  }
+  .btn-icon {
+    @apply inline-flex items-center justify-center size-9 rounded-lg border border-line bg-surface text-primary cursor-pointer hover:bg-mint;
+  }
+
+  .label {
+    @apply block text-[13px] font-semibold mb-1.5;
+  }
+  .input {
+    @apply min-h-11 px-3.5 py-2 rounded-[10px] border border-line bg-surface text-sm placeholder:text-muted focus:outline-2 focus:outline-primary;
+  }
+  .error-text {
+    @apply block text-[13px] text-danger;
+  }
+  .link {
+    @apply text-primary font-semibold hover:underline cursor-pointer;
+  }
+  .link-danger {
+    @apply text-danger font-semibold hover:underline cursor-pointer;
+  }
+  /* green title strip of the customer cards */
+  .card-band {
+    @apply flex items-center justify-between gap-4 px-5 py-3.5 rounded-t-2xl bg-band text-white font-serif text-xl font-bold;
+  }
+  .card-title {
+    @apply font-serif text-xl font-bold;
+  }
+
+  /* cream panel that holds a row of white cards */
+  .panel {
+    @apply bg-cream rounded-2xl p-4 sm:p-6 mb-5;
+  }
+  .panel-title {
+    @apply font-serif text-xl sm:text-2xl font-bold uppercase tracking-wide;
+  }
+
+  .table-box {
+    @apply bg-surface border border-line rounded-2xl overflow-x-auto;
+  }
+  .table {
+    @apply w-full text-sm;
+  }
+  .table th {
+    @apply bg-cream px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted whitespace-nowrap;
+  }
+  .table td {
+    @apply px-3 py-3 border-b border-line;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    @apply pl-6;
+  }
+  .table th:last-child,
+  .table td:last-child {
+    @apply pr-6;
+  }
+  .table .row-active td {
+    @apply bg-mint-soft;
+  }
+  .table .row-active td:first-child {
+    box-shadow: inset 3px 0 0 var(--color-gold);
+    @apply text-primary;
+  }
+}

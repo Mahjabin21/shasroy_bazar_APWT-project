@@ -1,0 +1,251 @@
+"use client"
+import { useState } from "react"
+import axios from "axios"
+import Link from "next/link"
+import Logo from "@/components/Logo"
+import { useRouter } from "next/navigation"
+import { API_URL, getErrorMessage } from "@/lib/api"
+import { saveLogin, Role } from "@/lib/auth"
+import Message from "@/components/Message"
+import LogoHeader from "@/components/LogoHeader"
+import BrandPanel from "@/components/BrandPanel"
+import Icon from "@/components/Icon"
+
+export type FormData = {
+    role: Role,
+    mobileNumber: string,
+    pin: string,
+    email: string,
+    password: string,
+}
+
+export type ErrorData =
+    {
+        mobileNumber?: string,
+        pin?: string,
+        email?: string,
+        password?: string,
+    }
+
+type LoginResponse = {
+    message: string,
+    accessToken: string,
+    merchant?: {
+        merchantId: number,
+        businessName: string,
+    },
+}
+
+
+const titles: Record<Role, { title: string, text: string }> = {
+    user: { title: "Welcome back!", text: "Log in to continue shopping." },
+    merchant: { title: "Log in to your store", text: "Manage products, orders and offers for your zone." },
+    admin: { title: "Admin sign in", text: "Verify, monitor and control the Shasroy Bazar platform." },
+}
+
+
+export default function LoginPage() {
+
+    const router = useRouter()
+
+    let [formData, setFormData] = useState<FormData>({
+        role: "user",
+        mobileNumber: "",
+        pin: "",
+        email: "",
+        password: "",
+    })
+
+    let [errorData, setErrorData] = useState<ErrorData>({})
+    let [error, setError] = useState<string>("")
+
+    const Validate = () => {
+
+        const errorObj: ErrorData = {}
+
+        if (formData.role == "admin") {
+            if (formData.email.trim().length == 0) {
+                errorObj.email = "Email is required"
+            }
+            else if (!formData.email.includes("@")) {
+                errorObj.email = "Enter a valid email"
+            }
+
+            if (formData.password.length == 0) {
+                errorObj.password = "Password is required"
+            }
+        }
+        else {
+            if (!/^01\d{9}$/.test(formData.mobileNumber)) {
+                errorObj.mobileNumber = "Enter an 11-digit Bangladeshi number starting with 01"
+            }
+
+            if (!/^\d{4,6}$/.test(formData.pin)) {
+                errorObj.pin = "PIN must be 4 to 6 digits"
+            }
+        }
+
+        setErrorData(errorObj)
+
+        return Object.keys(errorObj).length === 0;
+    }
+
+    const sendData = async () => {
+        setError("")
+
+        try {
+            if (formData.role == "admin") {
+                const res = await axios.post<LoginResponse>(API_URL + "/auth/admin-login", {
+                    email: formData.email.trim(),
+                    password: formData.password,
+                })
+                saveLogin(res.data.accessToken, "admin", formData.email.trim())
+                router.push("/admin")
+            }
+            else if (formData.role == "merchant") {
+                const res = await axios.post<LoginResponse>(API_URL + "/auth/merchant-login", {
+                    mobileNumber: formData.mobileNumber,
+                    pin: formData.pin,
+                })
+                saveLogin(res.data.accessToken, "merchant", res.data.merchant?.businessName ?? formData.mobileNumber)
+                router.push("/merchant")
+            }
+            else {
+                const res = await axios.post<LoginResponse>(API_URL + "/auth/login", {
+                    mobileNumber: formData.mobileNumber,
+                    pin: formData.pin,
+                })
+                saveLogin(res.data.accessToken, "user", formData.mobileNumber)
+                router.push("/customer")
+            }
+
+            // re-render the sidebar (a server component) with the new login
+            router.refresh()
+        }
+        catch (err) {
+            setError(getErrorMessage(err))
+        }
+    }
+
+    const roles: { value: Role, label: string }[] = [
+        { value: "user", label: "Customer login" },
+        { value: "merchant", label: "Merchant login" },
+        { value: "admin", label: "Admin login" },
+    ]
+
+
+    // the same form is used in both layouts below
+    const form = (
+        <>
+            <form onSubmit={(e) => {
+                e.preventDefault()
+
+                if (Validate()) {
+                    sendData()
+                }
+
+            }}>
+                {
+                    (formData.role == "admin") ? (
+                        <>
+                            <label className="label" htmlFor="email">Admin email</label>
+                            <input className="input w-full" type="email" id="email" placeholder="admin@shasroy.com" value={formData.email} onChange={(e) => {
+                                setFormData({ ...formData, email: e.target.value })
+                            }}></input>
+                            <span className="error-text">{errorData.email}</span>
+
+                            <label className="label mt-5" htmlFor="password">Password</label>
+                            <input className="input w-full" type="password" id="password" value={formData.password} onChange={(e) => {
+                                setFormData({ ...formData, password: e.target.value })
+                            }}></input>
+                            <span className="error-text">{errorData.password}</span>
+                        </>
+                    ) : (
+                        <>
+                            <label className="label" htmlFor="mobileNumber">Mobile number</label>
+                            <input className="input w-full" type="text" id="mobileNumber" placeholder="01XXXXXXXXX" value={formData.mobileNumber} onChange={(e) => {
+                                setFormData({ ...formData, mobileNumber: e.target.value })
+                            }}></input>
+                            <span className="error-text">{errorData.mobileNumber}</span>
+
+                            <label className="label mt-5" htmlFor="pin">PIN</label>
+                            <input className="input w-full" type="password" id="pin" placeholder="4 to 6 digits" value={formData.pin} onChange={(e) => {
+                                setFormData({ ...formData, pin: e.target.value })
+                            }}></input>
+                            <span className="error-text">{errorData.pin}</span>
+                        </>
+                    )
+                }
+
+                <input className="btn btn-primary mt-6 w-full" type="submit" value={(formData.role == "admin") ? "Sign in to admin panel" : "Log in"}></input>
+            </form>
+
+            <Message error={error} />
+
+            {
+                (formData.role == "merchant") ? (
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Use the same mobile number and PIN as your customer account. This works after an administrator approves your store.</p>
+                ) : (formData.role == "admin") ? (
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Admin access is restricted.</p>
+                ) : (
+                    <p className="text-center text-muted mt-5">New to Shasroy Bazar? <Link href="/register" className="link ml-1">Create an account</Link></p>
+                )
+            }
+
+            <div className="flex flex-wrap justify-center gap-6 mt-6">
+                {
+                    roles.filter((r) => r.value != formData.role).map((r) => (
+                        <button key={r.value} type="button" className="link" onClick={() => {
+                            setFormData({ ...formData, role: r.value })
+                            setErrorData({})
+                            setError("")
+                        }}>{r.label}</button>
+                    ))
+                }
+            </div>
+        </>
+    )
+
+    // customer: green panel on the left, form on the right
+    if (formData.role == "user") {
+        return (
+            <div className="min-h-[calc(100vh/var(--zoom,1))] grid grid-cols-1 lg:grid-cols-[43fr_57fr] gap-4 p-4 bg-cream">
+                <BrandPanel />
+
+                <main className="flex flex-col rounded-3xl bg-surface p-6 sm:px-12 sm:py-10">
+                    <Logo width={200} height={60} className="lg:hidden w-[200px] h-auto" />
+                    <p className="self-end text-xs font-bold tracking-wide text-muted">CUSTOMER</p>
+                    <div className="w-full max-w-[560px] m-auto py-6">
+                        <h1 className="text-[38px] font-bold leading-tight">{titles.user.title}</h1>
+                        <p className="text-base text-muted mt-1.5 mb-6">{titles.user.text}</p>
+                        {form}
+                    </div>
+                    <p className="text-center text-xs text-muted">© 2026 Shasroy Bazar</p>
+                </main>
+            </div>
+        )
+    }
+
+    // merchant and administrator: logo strip and one card
+    return (
+        <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
+            <LogoHeader />
+
+            <main className="flex-1 flex items-center justify-center px-4 py-10">
+                <div className="card w-full max-w-[560px] p-6 sm:p-12">
+                    <div className="flex items-center gap-3 mb-5">
+                        {
+                            (formData.role == "admin") ? (
+                                <span className="size-12 rounded-[10px] bg-mint text-primary flex items-center justify-center"><Icon name="shield" size={24} /></span>
+                            ) : (<></>)
+                        }
+                        <span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-3.5 py-1.5">{(formData.role == "admin") ? "ADMINISTRATOR" : "MERCHANT"}</span>
+                    </div>
+                    <h1 className="text-[28px] font-bold leading-tight">{titles[formData.role].title}</h1>
+                    <p className="text-[15px] text-muted mb-6">{titles[formData.role].text}</p>
+                    {form}
+                </div>
+            </main>
+        </div>
+    )
+}
