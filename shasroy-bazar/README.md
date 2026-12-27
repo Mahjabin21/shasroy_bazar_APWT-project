@@ -72,15 +72,15 @@ A new customer types a code from their email before the account is created.
 - **Real emails:** use EmailJS, which sends from your own Gmail. It is free for 200 emails a month:
   1. Make an account at https://www.emailjs.com. No card or phone number is needed.
   2. **Email Services**: add Gmail, connect your account and allow it to send email on your behalf.
-  3. **Email Templates**: make a template with **To Email** `{{to_email}}`, **Subject** `{{subject}}` and **Content** `{{message}}`.
-  4. **Account > Security**: allow the API for non-browser applications, and require the private key.
+  3. **Email Templates**: make a template with **To Email** `{{to_email}}`, **Subject** `{{subject}}` and **Content** `{{message}}`. Click **Save** first, then copy the template ID.
+  4. **Account > Security > API Settings**: choose **Server-side** and click **Save Changes**.
   5. Put the service ID, template ID, public key and private key in `.env`, then restart the backend. Never commit them.
 
 If the terminal says `Email could not be sent`, look at the number after it:
 
 | Number | What to do |
 | --- | --- |
-| 400 or 404 | An ID or key in `.env` is wrong |
+| 400 or 404 | An ID or key in `.env` is wrong, or the template was not saved |
 | 403 | Do step 4 again |
 | 412 | Connect Gmail again and allow it to send email |
 | 422 | **To Email** in the template must be `{{to_email}}` |
