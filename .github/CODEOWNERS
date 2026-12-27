@@ -1,0 +1,56 @@
+# Who reviews what. GitHub asks these people for a review when their files change.
+# Each area has two owners, so nobody has to approve their own Pull Request.
+# When several lines match a file, the last one counts.
+
+# Maisha: everything not listed below (login, users, merchants, zones, eKYC, shared files, database)
+*                                                              @Mahjabin21 @mishalweb
+
+# Surovy: products, inventory, expiry, pricing, bundles
+/shasroy-bazar-frontend/src/app/customer/products/             @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/bundles/              @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/products/             @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/inventory/            @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/expiry/               @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/pricing/              @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/bundles/              @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/products/                @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/pricing/                 @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/expiry/                  @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar/src/products/                                   @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar/src/inventory/                                  @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar/src/expiry/                                     @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar/src/pricing/                                    @Israt-Jahan-Surovy @Mahjabin21
+/shasroy-bazar/src/bundles/                                    @Israt-Jahan-Surovy @Mahjabin21
+
+# Mishal: cart, orders, payments, refunds, purchase limits, reports
+/shasroy-bazar-frontend/src/app/customer/cart/                 @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/checkout/             @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/orders/               @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/payments/             @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/refunds/              @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/orders/               @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/orders/                  @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/payments/                @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/refunds/                 @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/purchase-limits/         @mishalweb @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/reports/                 @mishalweb @Mahjabin21
+/shasroy-bazar/src/orders/                                     @mishalweb @Mahjabin21
+/shasroy-bazar/src/payment/                                    @mishalweb @Mahjabin21
+/shasroy-bazar/src/refunds/                                    @mishalweb @Mahjabin21
+/shasroy-bazar/src/purchase-limits/                            @mishalweb @Mahjabin21
+
+# Arnisha: donations, organisations, advertisements, complaints
+/shasroy-bazar-frontend/src/app/customer/donations/            @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/organization/         @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/customer/advertisements/       @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/merchant/donations/            @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/complaints/                    @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/donations/               @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/organizations/           @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/advertisements/          @AAN-1812 @Mahjabin21
+/shasroy-bazar-frontend/src/app/admin/complaints/              @AAN-1812 @Mahjabin21
+/shasroy-bazar/src/donations/                                  @AAN-1812 @Mahjabin21
+/shasroy-bazar/src/organizations/                              @AAN-1812 @Mahjabin21
+/shasroy-bazar/src/advertisements/                             @AAN-1812 @Mahjabin21
+/shasroy-bazar/src/advertising-revenue/                        @AAN-1812 @Mahjabin21
+/shasroy-bazar/src/complaints/                                 @AAN-1812 @Mahjabin21
