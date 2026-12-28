@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsString,
+  IsUrl,
   MaxLength,
   Min,
   MinLength,
@@ -16,9 +17,14 @@ export class CreateAdvertisementDto {
   @MaxLength(100)
   campaign_name: string;
 
+  // only real web links; a "javascript:" link must never be saved (C08)
   @IsNotEmpty()
   @IsString()
   @MaxLength(255)
+  @IsUrl(
+    { protocols: ['http', 'https'], require_protocol: true },
+    { message: 'content_url must be a link starting with http:// or https://' },
+  )
   content_url: string;
 
   @IsNotEmpty()
