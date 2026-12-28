@@ -664,7 +664,7 @@ async function main() {
     async () => ok((await one(`SELECT listing_status s FROM product_listing WHERE listing_id=$1`, [P3]))?.s === 'REMOVED', 'REMOVED'));
   await T('FR-66', 'Admin monitors payment transactions', 'GET', '/administrator/payments', { token: A }, 200, async (r) => ok(JSON.stringify(r.body).includes('Success'), 'payments listed'));
   await T('FR-66', 'Filter payments by status', 'GET', '/administrator/payments?status=Failed', { token: A }, 200, async (r) => ok(!JSON.stringify(r.body?.payments ?? []).includes('"Success"'), 'only failed'));
-  await T('FR-67', 'Admin views payment channel status', 'GET', '/administrator/payments/channels', { token: A }, 200, async (r) => ok(JSON.stringify(r.body).includes('bKash'), short(r.body)));
+  await T('FR-67', 'Admin views payment channel status', 'GET', '/administrator/payments/channels', { token: A }, 200, async (r) => ok(['SSLCommerz', 'bKash'].every((m) => r.body?.channels?.some((c) => c.paymentMethod === m)), short(r.body)));
   await T('FR-66', 'Customer cannot access payment monitoring -> 403', 'GET', '/administrator/payments', { token: U1 }, 403);
   await T('FR-68', 'Admin summary report', 'GET', '/administrator/reports/summary', { token: A }, 200, async (r) => ok(r.body && JSON.stringify(r.body).includes('orders') && JSON.stringify(r.body).includes('donations'), short(r.body)));
   await T('FR-63', 'Customer cannot list users -> 403', 'GET', '/administrator/users', { token: U1 }, 403);
