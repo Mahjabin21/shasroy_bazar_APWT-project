@@ -37,6 +37,7 @@ export default function AdvertisementsPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -101,6 +102,7 @@ export default function AdvertisementsPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/advertisements/create-advertisement", {
@@ -118,11 +120,20 @@ export default function AdvertisementsPage() {
         catch (err) {
             setError(getErrorMessage(err))
         }
+        finally {
+            setSending(false)
+        }
     }
 
     async function payForAd(adId: number) {
+        // a second click would try to pay the same campaign again
+        if (sending) {
+            return
+        }
+
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             const res = await axios.post<{ message: string }>(API_URL + "/advertisements/" + adId + "/simulate-payment", {
@@ -136,6 +147,9 @@ export default function AdvertisementsPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -163,7 +177,7 @@ export default function AdvertisementsPage() {
                 <form className="card p-6 h-fit" onSubmit={(e) => {
                     e.preventDefault()
 
-                    if (Validate()) {
+                    if (!sending && Validate()) {
                         sendData()
                     }
 
@@ -210,7 +224,7 @@ export default function AdvertisementsPage() {
                         {(errorData.budget) ? (<p>{errorData.budget}</p>) : (<p></p>)}
                     </span>
 
-                    <input className="btn btn-primary mt-4" type="submit" value="Create campaign"></input>
+                    <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Create campaign"}></input>
                 </form>
 
                 <div className="lg:col-span-2">
@@ -236,12 +250,12 @@ export default function AdvertisementsPage() {
                                             </div>
                                             <p className="text-sm text-muted">{ad.start_date.slice(0, 10)} to {ad.end_date.slice(0, 10)}</p>
                                             <p className="text-sm text-muted">Budget: ৳{ad.budget}</p>
-                                            <a href={ad.content_url} target="_blank" className="link">View banner</a>
+                                            <a href={ad.content_url} target="_blank" rel="noopener noreferrer" className="link">View banner</a>
                                             {(ad.review_reason) ? (<p className="text-sm text-muted">Review note: {ad.review_reason}</p>) : (<></>)}
 
                                             {
                                                 (ad.ad_status == "pending_payment") ? (
-                                                    <button className="btn btn-primary mt-2" onClick={() => payForAd(ad.ad_id)}>
+                                                    <button className="btn btn-primary mt-2" disabled={sending} onClick={() => payForAd(ad.ad_id)}>
                                                         Pay ৳{ad.budget}
                                                     </button>
                                                 ) : (<></>)

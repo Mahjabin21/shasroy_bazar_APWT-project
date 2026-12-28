@@ -1,4 +1,4 @@
-import { IsInt, IsNotEmpty, IsNumber, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, Min } from 'class-validator';
 
 export class CreateDonationDto {
   @IsNotEmpty()
@@ -9,8 +9,9 @@ export class CreateDonationDto {
   @IsInt()
   zone_id: number;
 
+  // whole units only, the same rule as order quantities (C08)
   @IsNotEmpty()
-  @IsNumber()
+  @IsInt({ message: 'quantity must be a whole number' })
   @Min(1)
   quantity: number;
 }
