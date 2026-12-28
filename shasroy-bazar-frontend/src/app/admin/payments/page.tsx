@@ -16,7 +16,7 @@ export type AdminPayment = Payment & {
 export type Channel = {
     paymentMethod: string,
     integrationStatus: string,
-    orderPayments: { total: number, success: number, failed: number, refunded: number },
+    orderPayments: { total: number, success: number, failed: number, refunded: number, pending: number, under_review: number, cancelled: number, needs_refund: number },
     advertisingPayments: { total: number, success: number, failed: number },
     successRate: number | null,
     lastTransactionAt: string | null,
@@ -54,6 +54,8 @@ export default function AdminPaymentsPage() {
         loadData()
     }, [status, method])
 
+    const needsRefund = channels.reduce((sum, c) => sum + c.orderPayments.needs_refund, 0)
+
 
     return (
         <div>
@@ -61,7 +63,20 @@ export default function AdminPaymentsPage() {
 
             <Message error={error} />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            {
+                (needsRefund > 0) ? (
+                    <div className="card p-5 mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <p><strong>{needsRefund}</strong> {(needsRefund == 1) ? "payment needs" : "payments need"} a refund. The customer paid, but the order could not be confirmed.</p>
+                        <button type="button" className="btn btn-primary" onClick={() => {
+                            setMethod("")
+                            setStatus("Needs Refund")
+                            document.getElementById("order-payments")?.scrollIntoView()
+                        }}>Show</button>
+                    </div>
+                ) : (<></>)
+            }
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
                 {
                     channels.map((c) => (
                         <div key={c.paymentMethod} className="card p-5">
@@ -71,7 +86,7 @@ export default function AdminPaymentsPage() {
                             </div>
                             <p className="text-3xl font-bold mt-1">{(c.successRate == null) ? "No payments" : c.successRate + "%"}</p>
                             <p className="text-sm text-muted">success rate</p>
-                            <p className="text-sm mt-2">Orders: {c.orderPayments.total} ({c.orderPayments.success} ok, {c.orderPayments.failed} failed, {c.orderPayments.refunded} refunded)</p>
+                            <p className="text-sm mt-2">Orders: {c.orderPayments.total} ({c.orderPayments.success} ok, {c.orderPayments.failed} failed, {c.orderPayments.cancelled} cancelled, {c.orderPayments.refunded} refunded)</p>
                             <p className="text-sm">Ads: {c.advertisingPayments.total} ({c.advertisingPayments.success} ok)</p>
                         </div>
                     ))
@@ -83,21 +98,28 @@ export default function AdminPaymentsPage() {
                 <PieChart title="Payment results" counts={{
                     success: channels.reduce((sum, c) => sum + c.orderPayments.success, 0),
                     failed: channels.reduce((sum, c) => sum + c.orderPayments.failed, 0),
+                    cancelled: channels.reduce((sum, c) => sum + c.orderPayments.cancelled, 0),
                     refunded: channels.reduce((sum, c) => sum + c.orderPayments.refunded, 0),
+                    needs_refund: needsRefund,
+                    pending: channels.reduce((sum, c) => sum + c.orderPayments.pending + c.orderPayments.under_review, 0),
                 }} />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 mb-3">
+            <div id="order-payments" className="flex flex-wrap items-center gap-3 mb-3">
                 <h2 className="text-xl font-bold">Order payments ({payments.length})</h2>
                 <select className="input ml-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
                     <option value="">All statuses</option>
                     <option value="Success">Success</option>
                     <option value="Failed">Failed</option>
                     <option value="Refunded">Refunded</option>
+                    <option value="Needs Refund">Needs refund</option>
+                    <option value="Cancelled">Cancelled</option>
                     <option value="Pending">Pending</option>
+                    <option value="Under Review">Under review</option>
                 </select>
                 <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
                     <option value="">All methods</option>
+                    <option>SSLCommerz</option>
                     <option>bKash</option>
                     <option>Nagad</option>
                     <option>Card</option>
