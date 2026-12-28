@@ -81,6 +81,20 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
         return () => window.removeEventListener("keydown", onKey)
     }, [])
 
+    // every customer sees the merchant link; only an approved store goes on to the merchant login
+    const canSwitch = (store?.status == "approved" && store.hasStoreLogin)
+
+    let storeText: string = "Apply to open your own store"
+    if (store?.status == "approved") {
+        storeText = (canSwitch) ? store.businessName : "Choose your store number and PIN first"
+    }
+    else if (store?.status == "pending") {
+        storeText = "Your store is waiting for admin approval"
+    }
+    else if (store) {
+        storeText = "Your store is " + store.status + ". See why"
+    }
+
     const menu = [...userMenu, ...accountMenu]
     const current = menu.find((m) => m.href == pathname)
 
@@ -92,13 +106,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
 
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel="Customer" homeHref="/customer" sections={customerSections} activeHref={active?.href ?? ""}>
-                {
-                    (store?.status != "approved") ? (<></>) : (store.hasStoreLogin) ? (
-                        <SwitchAccount href="/login?as=merchant" title="Switch to my store" text={store.businessName} onClick={() => setMenuOpen(false)} />
-                    ) : (
-                        <SwitchAccount href="/customer/become-merchant" title="Set up your store login" text="Choose a store number and merchant PIN" onClick={() => setMenuOpen(false)} />
-                    )
-                }
+                <SwitchAccount href={(canSwitch) ? "/login?as=merchant" : "/customer/become-merchant"} title="Switch to merchant account" text={storeText} onClick={() => setMenuOpen(false)} />
             </MenuDrawer>
 
             <header className="sticky top-0 z-30 bg-header border-b border-line">
