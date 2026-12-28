@@ -1,4 +1,5 @@
 import { IsIn, IsString, IsUUID, Matches } from 'class-validator';
+import { NEW_PIN } from '../../common/pin-rules.js';
 
 export class ForgotPinDto {
   @IsIn(['user', 'merchant'])
@@ -18,6 +19,6 @@ export class ResetPinDto {
   code: string;
 
   @IsString()
-  @Matches(/^\d{4,6}$/, { message: 'PIN must contain 4 to 6 digits' })
+  @Matches(NEW_PIN, { message: 'PIN must be 6 digits' })
   pin: string;
 }

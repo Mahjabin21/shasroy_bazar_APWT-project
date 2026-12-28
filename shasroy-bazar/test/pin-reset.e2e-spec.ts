@@ -22,8 +22,8 @@ describe('Login block and forgotten PIN (e2e)', () => {
   const userIds: number[] = [];
   let next = 10000000 + Math.floor(Math.random() * 80000000);
   const newNumber = () => `015${(next += 1)}`;
-  const PIN = '1234';
-  const STORE_PIN = '567890';
+  const PIN = '1234'; // older customers may still have 4 digits
+  const STORE_PIN = '739164';
 
   const post = (path: string, body: object) => request(app.getHttpServer()).post(path).send(body);
   const get = (path: string, token: string) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
@@ -131,11 +131,11 @@ describe('Login block and forgotten PIN (e2e)', () => {
 
       const started = await forgot(s.mobileNumber).expect(200);
       expect(mails.at(-1)!.to).toBe(s.email);
-      const done = await reset(started.body.resetId, lastCode(), '4321').expect(200);
+      const done = await reset(started.body.resetId, lastCode(), '640275').expect(200);
       expect(JSON.stringify([started.body, done.body])).not.toMatch(/pin\.test|\$2b\$/);
 
       await login(s.mobileNumber, PIN).expect(401);
-      const newToken = (await login(s.mobileNumber, '4321').expect(201)).body.accessToken;
+      const newToken = (await login(s.mobileNumber, '640275').expect(201)).body.accessToken;
       await get('/users/profile', oldToken).expect(401);
       const profile = await get('/users/profile', newToken).expect(200);
       expect(JSON.stringify(profile.body)).not.toContain('pinChangedAt');
@@ -152,11 +152,11 @@ describe('Login block and forgotten PIN (e2e)', () => {
       await sleep(1100);
       const { resetId } = (await forgot(s.storeNumber, 'merchant').expect(200)).body;
       expect(mails.at(-1)!.to).toBe(s.email);
-      expect((await reset(resetId, lastCode(), '4321').expect(400)).body.message).toMatch(/6 digits/);
-      await reset(resetId, lastCode(), '112233').expect(200);
+      expect((await reset(resetId, lastCode(), '1234').expect(400)).body.message).toEqual(['PIN must be 6 digits']);
+      await reset(resetId, lastCode(), '852073').expect(200);
 
       await storeLogin(s.storeNumber).expect(401);
-      await storeLogin(s.storeNumber, '112233').expect(201);
+      await storeLogin(s.storeNumber, '852073').expect(201);
       await get('/merchants/profile', oldToken).expect(401);
       await get('/users/profile', customerToken).expect(200);
       await login(s.mobileNumber).expect(201);
@@ -166,10 +166,22 @@ describe('Login block and forgotten PIN (e2e)', () => {
       const s = await newStore();
       const customer = (await forgot(s.mobileNumber).expect(200)).body.resetId;
       expect((await reset(customer, lastCode(), STORE_PIN).expect(400)).body.message).toMatch(/must be different/);
-      await reset(customer, lastCode(), '123456').expect(200);
+      await reset(customer, lastCode(), '935172').expect(200);
       await sleep(50);
       const store = (await forgot(s.storeNumber, 'merchant').expect(200)).body.resetId;
-      await reset(store, lastCode(), '123456').expect(400);
+      await reset(store, lastCode(), '935172').expect(400);
+    });
+
+    it('refuses an easy new PIN, and the code still works afterwards', async () => {
+      const s = await newStore();
+      const customer = (await forgot(s.mobileNumber).expect(200)).body.resetId;
+      for (const easy of ['123456', '050595', s.mobileNumber.slice(5)]) {
+        expect((await reset(customer, lastCode(), easy).expect(400)).body.message).toMatch(/too easy to guess/);
+      }
+      await reset(customer, lastCode(), '640275').expect(200);
+      // with a wrong code, an easy PIN and a strong PIN get the same answer
+      const store = (await forgot(s.storeNumber, 'merchant').expect(200)).body.resetId;
+      expect((await reset(store, wrongCode(), '050595').expect(400)).body.message).toMatch(/Wrong code/);
     });
 
     it('nobody can find out which numbers have an account', async () => {
@@ -182,12 +194,12 @@ describe('Login block and forgotten PIN (e2e)', () => {
       ];
       const answer = (await forgot(known).expect(200)).body;
       const code = lastCode();
-      const wrong = (await reset(answer.resetId, wrongCode(), '4321').expect(400)).body;
+      const wrong = (await reset(answer.resetId, wrongCode(), '640275').expect(400)).body;
       expect(mails).toHaveLength(1);
       for (const number of others) {
         const other = (await forgot(number).expect(200)).body;
         expect({ ...other, resetId: '' }).toEqual({ ...answer, resetId: '' });
-        expect((await reset(other.resetId, code === '000000' ? '111111' : '000000', '4321').expect(400)).body).toEqual(wrong);
+        expect((await reset(other.resetId, code === '000000' ? '111111' : '000000', '640275').expect(400)).body).toEqual(wrong);
         expect((await forgot(number).expect(429)).body.message).toMatch(/Please wait \d+ seconds/);
       }
       expect((await forgot(known).expect(429)).body.message).toMatch(/Please wait \d+ seconds/);
@@ -204,9 +216,9 @@ describe('Login block and forgotten PIN (e2e)', () => {
       const c = await newCustomer();
       const { resetId } = (await forgot(c.mobileNumber).expect(200)).body;
       const code = lastCode();
-      const answers = await Promise.all(Array.from({ length: 40 }, () => reset(resetId, wrongCode(), '4321').expect(400)));
+      const answers = await Promise.all(Array.from({ length: 40 }, () => reset(resetId, wrongCode(), '640275').expect(400)));
       expect(answers.filter((a) => /left/.test(a.body.message))).toHaveLength(4);
-      await reset(resetId, code, '4321').expect(400);
+      await reset(resetId, code, '640275').expect(400);
       await login(c.mobileNumber).expect(201);
     });
 
@@ -216,16 +228,16 @@ describe('Login block and forgotten PIN (e2e)', () => {
       const firstCode = lastCode();
       await older(c.mobileNumber, 61);
       const second = (await forgot(c.mobileNumber).expect(200)).body.resetId;
-      await reset(first, firstCode, '4321').expect(400);
-      await reset(second, firstCode === lastCode() ? wrongCode() : firstCode, '4321').expect(400);
-      await reset(second, lastCode(), '4321').expect(200);
-      await reset(second, mails.at(-2)!.text.match(/ is (\d{6})/)![1], '9876').expect(400);
+      await reset(first, firstCode, '640275').expect(400);
+      await reset(second, firstCode === lastCode() ? wrongCode() : firstCode, '640275').expect(400);
+      await reset(second, lastCode(), '640275').expect(200);
+      await reset(second, mails.at(-2)!.text.match(/ is (\d{6})/)![1], '852073').expect(400);
 
       await older(c.mobileNumber, 61);
       const third = (await forgot(c.mobileNumber).expect(200)).body.resetId;
       await db.manager.update(PinReset, { resetId: third }, { codeExpiresAt: ago(1) });
-      await reset(third, lastCode(), '9876').expect(400);
-      await login(c.mobileNumber, '4321').expect(201);
+      await reset(third, lastCode(), '852073').expect(400);
+      await login(c.mobileNumber, '640275').expect(201);
     });
 
     it('one inbox gets at most 3 codes an hour, also with 10 requests at once', async () => {
@@ -247,12 +259,12 @@ describe('Login block and forgotten PIN (e2e)', () => {
       const resetA = (await forgot(a.mobileNumber).expect(200)).body.resetId;
       const codeA = lastCode();
       const resetB = (await forgot(b.mobileNumber).expect(200)).body.resetId;
-      if (codeA !== lastCode()) await reset(resetB, codeA, '4321').expect(400);
-      await post('/auth/reset-pin', { resetId: resetA, code: codeA, pin: '4321', mobileNumber: b.mobileNumber }).expect(400);
+      if (codeA !== lastCode()) await reset(resetB, codeA, '640275').expect(400);
+      await post('/auth/reset-pin', { resetId: resetA, code: codeA, pin: '640275', mobileNumber: b.mobileNumber }).expect(400);
       await reset(resetA, codeA, '12').expect(400);
-      await reset(resetA, "1' OR '1'='1", '4321').expect(400);
-      await reset('not-an-id', codeA, '4321').expect(400);
-      await reset('7d7ff3b2-3b0c-4a86-9f0e-0f3f7f1b2c11', codeA, '4321').expect(404);
+      await reset(resetA, "1' OR '1'='1", '640275').expect(400);
+      await reset('not-an-id', codeA, '640275').expect(400);
+      await reset('7d7ff3b2-3b0c-4a86-9f0e-0f3f7f1b2c11', codeA, '640275').expect(404);
       await forgot(a.mobileNumber, 'admin').expect(400);
       await login(b.mobileNumber).expect(201);
     });

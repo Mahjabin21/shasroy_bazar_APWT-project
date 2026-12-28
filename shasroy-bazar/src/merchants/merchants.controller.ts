@@ -45,7 +45,7 @@ export class MerchantsController {
       businessCategory: 'Grocery',
       contactPerson: 'Rahim Ahmed',
       contactPhone: '01812345678',
-      pin: '567890',
+      pin: '739164',
       tradeLicenseRef: 'TL-2026-001',
     },
   },

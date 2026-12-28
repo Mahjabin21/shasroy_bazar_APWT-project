@@ -46,6 +46,7 @@ One person has two separate logins: the customer number and PIN, and the store n
 | --- | --- |
 | Open the store with the customer number or PIN | The store is found only by its own number, and has its own PIN hash |
 | Change the merchant PIN with a stolen customer login | A store login can be chosen only once |
+| Choose a PIN that a stranger tries first | New PINs have 6 digits. Repeated digits, digits in order, the person's own numbers and date of birth are refused, for customers and stores |
 | Guess a PIN, also 30 guesses at once | Tries are counted one by one. 3 wrong PINs block the login for 5 minutes, every 3 more for 30 minutes. Customer and store are counted separately |
 | Use the apply form to find out the customer PIN | The PIN is compared last, after every other check |
 | Two people take one number at the same moment, as a customer or as a store | Requests for one number wait for each other, and store numbers are unique |
@@ -65,6 +66,8 @@ Each one has a test in `test/pin-reset.e2e-spec.ts`.
 | Read codes from the database | Only a hash made with the server's secret is stored |
 
 ## Known risks
+
+PINs from before the 6-digit rule still work until the person changes them.
 
 | Risk | Level | Plan |
 | --- | --- | --- |

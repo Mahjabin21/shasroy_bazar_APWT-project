@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { checkNewPin, pinHint } from "@/lib/pinRules"
 import { MerchantApplication, MerchantDocument } from "@/lib/types"
 import Message from "@/components/Message"
 import Icon from "@/components/Icon"
@@ -91,8 +92,9 @@ export default function BecomeMerchantPage() {
             errorObj.contactPhone = "Enter an 11-digit Bangladeshi number starting with 01"
         }
 
-        if (!/^\d{6}$/.test(formData.pin)) {
-            errorObj.pin = "Merchant PIN must be 6 digits"
+        const pinError = checkNewPin(formData.pin, [formData.contactPhone])
+        if (pinError) {
+            errorObj.pin = pinError
         }
 
         if (formData.confirmPin != formData.pin) {
@@ -227,7 +229,7 @@ export default function BecomeMerchantPage() {
                 <input className="input w-full" type="password" id="pin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                     setFormData({ ...formData, pin: e.target.value })
                 }}></input>
-                <span className="text-[13px] text-muted">Different from your customer PIN.</span>
+                <span className="text-[13px] text-muted">{pinHint} Different from your customer PIN.</span>
                 <span className="error-text">{errorData.pin}</span>
             </div>
 

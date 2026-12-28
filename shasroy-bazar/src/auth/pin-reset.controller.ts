@@ -28,7 +28,7 @@ export class PinResetController {
 
   // Step 2: the right code sets the new PIN
   @ApiBody({
-    schema: { example: { resetId: '7d7ff3b2-3b0c-4a86-9f0e-0f3f7f1b2c11', code: '123456', pin: '4321' } },
+    schema: { example: { resetId: '7d7ff3b2-3b0c-4a86-9f0e-0f3f7f1b2c11', code: '123456', pin: '739164' } },
   })
   @Post('reset-pin')
   @HttpCode(200)

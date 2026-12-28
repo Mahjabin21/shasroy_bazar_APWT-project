@@ -162,7 +162,7 @@ async function main() {
   await T('FR-08', 'Unknown zone -> 404', 'GET', '/service-zones/99999', { token: A }, 404);
 
   // ================= FR-01 Registration =================
-  const form = (mobile, name, extra = {}) => ({ fullName: name, mobileNumber: mobile, email: `u${mobile}@audit.test`, dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true, ...extra });
+  const form = (mobile, name, extra = {}) => ({ fullName: name, mobileNumber: mobile, email: `u${mobile}@audit.test`, dateOfBirth: '1995-05-05', pin: '852073', termsConsent: true, ...extra });
   // the newest code that was emailed to this address
   const codeFor = (email) => {
     const mails = readdirSync(process.env.MAIL_OUTBOX_DIR).sort().map((f) => readFileSync(join(process.env.MAIL_OUTBOX_DIR, f), 'utf8'));
@@ -186,13 +186,16 @@ async function main() {
       return ok(u && u.pin_hash.startsWith('$2') && u.registration_status === 'registered' && u.email_verified_at, `pin stored hashed; registration_status=${u?.registration_status}, ekyc_status=${u?.ekyc_status}`);
     });
   await T('FR-01.1', 'Used code -> 404', 'POST', '/auth/register/verify', { body: { registrationId: id1, code: code1 } }, 404);
-  await T('FR-01', 'Duplicate mobile number -> 409', 'POST', '/auth/register', { body: { fullName: 'Dup', mobileNumber: '01710000001', email: 'bad01710000001@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 409,
+  await T('FR-01', 'Duplicate mobile number -> 409', 'POST', '/auth/register', { body: { fullName: 'Dup', mobileNumber: '01710000001', email: 'bad01710000001@audit.test', dateOfBirth: '1995-05-05', pin: '852073', termsConsent: true } }, 409,
     async () => ok(Number((await one(`SELECT count(*) c FROM users WHERE mobile_number='01710000001'`)).c) === 1, 'still exactly one row'));
-  await T('FR-01', 'Invalid Bangladeshi mobile -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '12345', email: 'bad12345@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 400);
+  await T('FR-01', 'Invalid Bangladeshi mobile -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '12345', email: 'bad12345@audit.test', dateOfBirth: '1995-05-05', pin: '852073', termsConsent: true } }, 400);
   await T('FR-01', 'PIN too short -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '01710000099', email: 'bad01710000099@audit.test', dateOfBirth: '1995-05-05', pin: '12', termsConsent: true } }, 400);
-  await T('FR-01', 'Terms not accepted -> 400', 'POST', '/auth/register', { body: { fullName: 'NoTerms', mobileNumber: '01710000098', email: 'bad01710000098@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: false } }, 400,
+  await T('FR-01', 'PIN of 4 digits -> 400', 'POST', '/auth/register', { body: form('01710000094', 'Short PIN', { pin: '7391' }) }, 400);
+  await T('FR-01', 'Easy PIN 123456 -> 400', 'POST', '/auth/register', { body: form('01710000093', 'Easy PIN', { pin: '123456' }) }, 400);
+  await T('FR-01', 'Date of birth as PIN -> 400', 'POST', '/auth/register', { body: form('01710000092', 'Birthday PIN', { pin: '050595' }) }, 400);
+  await T('FR-01', 'Terms not accepted -> 400', 'POST', '/auth/register', { body: { fullName: 'NoTerms', mobileNumber: '01710000098', email: 'bad01710000098@audit.test', dateOfBirth: '1995-05-05', pin: '852073', termsConsent: false } }, 400,
     async () => ok(!(await one(`SELECT 1 FROM users WHERE mobile_number='01710000098'`)), 'no row created'));
-  await T('FR-01', 'Applicant under minimum age (18) -> 400', 'POST', '/auth/register', { body: { fullName: 'Kid', mobileNumber: '01710000097', email: 'bad01710000097@audit.test', dateOfBirth: day(-365 * 12), pin: '1234', termsConsent: true } }, 400,
+  await T('FR-01', 'Applicant under minimum age (18) -> 400', 'POST', '/auth/register', { body: { fullName: 'Kid', mobileNumber: '01710000097', email: 'bad01710000097@audit.test', dateOfBirth: day(-365 * 12), pin: '852073', termsConsent: true } }, 400,
     async () => ok(!(await one(`SELECT 1 FROM users WHERE mobile_number='01710000097'`)), 'no row created'));
   await T('FR-01', 'Duplicate email -> 409', 'POST', '/auth/register', { body: form('01710000096', 'Dup Email', { email: 'U01710000001@AUDIT.test' }) }, 409);
   await T('FR-01', 'Invalid email -> 400', 'POST', '/auth/register', { body: form('01710000095', 'Bad Email', { email: 'not-an-email' }) }, 400);
@@ -203,35 +206,35 @@ async function main() {
 
   // ================= FR-05 Authentication =================
   await T('FR-05', 'User login wrong PIN -> 401', 'POST', '/auth/login', { body: { mobileNumber: '01710000001', pin: '9999' } }, 401);
-  await T('FR-05', 'Login unknown account -> 401 (same message)', 'POST', '/auth/login', { body: { mobileNumber: '01799999999', pin: '1234' } }, 401);
-  const u1 = await T('FR-05', 'User login valid', 'POST', '/auth/login', { body: { mobileNumber: '01710000001', pin: '1234' } }, [200, 201]);
+  await T('FR-05', 'Login unknown account -> 401 (same message)', 'POST', '/auth/login', { body: { mobileNumber: '01799999999', pin: '852073' } }, 401);
+  const u1 = await T('FR-05', 'User login valid', 'POST', '/auth/login', { body: { mobileNumber: '01710000001', pin: '852073' } }, [200, 201]);
   const U1 = tok(u1);
-  const U2 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000002', pin: '1234' } }));
-  const U3 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000003', pin: '1234' } }));
-  const MU1 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000001', pin: '1234' } }));
-  const MU2 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000002', pin: '1234' } }));
-  const MU3 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000003', pin: '1234' } }));
-  const NGO = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01730000001', pin: '1234' } }));
+  const U2 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000002', pin: '852073' } }));
+  const U3 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000003', pin: '852073' } }));
+  const MU1 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000001', pin: '852073' } }));
+  const MU2 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000002', pin: '852073' } }));
+  const MU3 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000003', pin: '852073' } }));
+  const NGO = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01730000001', pin: '852073' } }));
   await T('FR-05', 'Protected route without token -> 401', 'GET', '/users/profile', {}, 401);
   await T('FR-05', 'Protected route with forged token -> 401', 'GET', '/users/profile', { token: 'abc.def.ghi' }, 401);
   await T('FR-05', 'Profile with valid token', 'GET', '/users/profile', { token: U1 }, 200);
   // logout must invalidate the token
   await reg('01710000050', 'Logout Tester');
-  const LT = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000050', pin: '1234' } }));
+  const LT = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01710000050', pin: '852073' } }));
   await T('FR-05', 'Logout', 'POST', '/auth/logout', { token: LT }, [200, 201]);
   await T('FR-05', 'Token rejected after logout -> 401', 'GET', '/users/profile', { token: LT }, 401);
   // failed-login lockout (illustrative policy: 5 failures)
   await reg('01710000051', 'Lockout Tester');
   for (let i = 0; i < 5; i++) await api('POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '0000' } });
-  await T('FR-05', 'Correct PIN refused after 5 failed attempts (temporary lock) -> 401', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '1234' } }, 401,
+  await T('FR-05', 'Correct PIN refused after 5 failed attempts (temporary lock) -> 401', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '852073' } }, 401,
     async (r) => ok(/lock/i.test(JSON.stringify(r.body)), 'response mentions lock'));
   // forgotten PIN: a code by email, a new PIN, and the block is gone
   const fp = await T('FR-05', 'Forgot PIN sends a code', 'POST', '/auth/forgot-pin', { body: { loginType: 'user', mobileNumber: '01710000051' } }, 200);
   await new Promise((resolve) => setTimeout(resolve, 500)); // the email is sent in the background
   const fpCode = codeFor('u01710000051@audit.test');
-  await T('FR-05', 'Reset PIN with a wrong code -> 400', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode === '000000' ? '111111' : '000000', pin: '4321' } }, 400);
-  await T('FR-05', 'Reset PIN with the right code', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode, pin: '4321' } }, 200);
-  await T('FR-05', 'New PIN works at once', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '4321' } }, [200, 201]);
+  await T('FR-05', 'Reset PIN with a wrong code -> 400', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode === '000000' ? '111111' : '000000', pin: '640275' } }, 400);
+  await T('FR-05', 'Reset PIN with the right code', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode, pin: '640275' } }, 200);
+  await T('FR-05', 'New PIN works at once', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '640275' } }, [200, 201]);
   await T('FR-05', 'Forgot PIN for an unknown number looks the same -> 200', 'POST', '/auth/forgot-pin', { body: { loginType: 'user', mobileNumber: '01799999999' } }, 200);
 
   // ================= FR-02/03/04 eKYC =================
@@ -268,10 +271,10 @@ async function main() {
   await api('PATCH', `/administrator/ekyc/${E3}/status`, { token: A, body: { status: 'verified' } });
 
   // ================= FR-10..13 Merchant registration & approval =================
-  const mreg = (businessName, extra = {}) => ({ businessName, businessCategory: 'Restaurant', contactPerson: 'Owner', contactPhone: '01820000001', pin: '654321', tradeLicenseRef: 'TL-001', ...extra });
+  const mreg = (businessName, extra = {}) => ({ businessName, businessCategory: 'Restaurant', contactPerson: 'Owner', contactPhone: '01820000001', pin: '739164', tradeLicenseRef: 'TL-001', ...extra });
   await T('FR-10', 'Merchant application missing fields -> 400', 'POST', '/merchants/register', { token: MU1, body: { businessName: 'X' } }, 400);
   await reg('01720000009', 'Throwaway Applicant');
-  const MU9 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000009', pin: '1234' } }));
+  const MU9 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000009', pin: '852073' } }));
   await T('FR-10', 'Merchant application invalid phone -> 400', 'POST', '/merchants/register', { token: MU9, body: mreg('Bad Phone Ltd', { contactPhone: 'abc' }) }, 400);
   await T('FR-10', 'Customer number as store number -> 400', 'POST', '/merchants/register', { token: MU1, body: mreg('Same Number', { contactPhone: '01720000001' }) }, 400);
   await T('FR-10', 'Merchant PIN of 4 digits -> 400', 'POST', '/merchants/register', { token: MU1, body: mreg('Short PIN', { pin: '1234' }) }, 400);
@@ -287,7 +290,7 @@ async function main() {
     async () => ok(await one(`SELECT 1 FROM merchant_document WHERE merchant_id=$1`, [M1]), 'merchant_document row'));
   await T('FR-11', 'Document with invalid URL -> 400', 'POST', '/merchants/documents', { token: MU1, body: { documentType: 'TRADE_LICENSE', documentUrl: 'not a url' } }, 400);
   await T('FR-11', 'Admin views merchant documents', 'GET', `/administrator/merchants/${M1}/documents`, { token: A }, 200, async (r) => ok(Array.isArray(r.body?.documents ?? r.body) && (r.body?.documents ?? r.body).length >= 1, 'documents listed'));
-  await T('FR-13', 'Pending merchant cannot log in as merchant -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '654321' } }, 401);
+  await T('FR-13', 'Pending merchant cannot log in as merchant -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '739164' } }, 401);
   await T('FR-12', 'Admin lists pending merchants', 'GET', '/administrator/merchants/pending', { token: A }, 200);
   await T('FR-12', 'Admin approves merchant 1', 'PATCH', `/administrator/merchants/${M1}/approve`, { token: A }, 200,
     async () => ok((await one(`SELECT status, reviewed_by_admin_id a FROM merchants WHERE merchant_id=$1`, [M1]))?.status === 'approved', 'status approved'));
@@ -298,11 +301,11 @@ async function main() {
     async () => ok((await one(`SELECT status, review_reason r FROM merchants WHERE merchant_id=$1`, [M3]))?.status === 'rejected', 'status rejected'));
   await T('FR-12', 'Unknown merchant -> 404', 'PATCH', '/administrator/merchants/99999/approve', { token: A }, 404);
   await D('FR-69', 'Merchant approval notification saved', async () => ok(await one(`SELECT 1 FROM notifications WHERE merchant_id=$1 OR user_id=(SELECT user_id FROM merchants WHERE merchant_id=$1)`, [M1]), 'notification row'));
-  const m1 = await T('FR-13', 'Approved merchant login', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '654321' } }, [200, 201]);
-  await T('FR-13', 'Customer number does not open the store -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000001', pin: '1234' } }, 401);
+  const m1 = await T('FR-13', 'Approved merchant login', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '739164' } }, [200, 201]);
+  await T('FR-13', 'Customer number does not open the store -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000001', pin: '852073' } }, 401);
   const M1T = tok(m1);
-  const M2T = tok(await api('POST', '/auth/merchant-login', { body: { mobileNumber: '01820000002', pin: '654321' } }));
-  await T('FR-13', 'Rejected merchant login -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000003', pin: '654321' } }, 401);
+  const M2T = tok(await api('POST', '/auth/merchant-login', { body: { mobileNumber: '01820000002', pin: '739164' } }));
+  await T('FR-13', 'Rejected merchant login -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000003', pin: '739164' } }, 401);
   await T('FR-13', 'Customer token cannot create listing -> 403', 'POST', '/products', { token: U1, body: {} }, 403);
   await T('FR-43', 'Merchant sets pickup location & instructions', 'PATCH', '/merchants/pickup-info', { token: M1T, body: { pickupAddress: 'House 5, Road 7, Dhanmondi', pickupInstructions: 'Counter 2, show pickup code' } }, 200,
     async () => ok((await one(`SELECT pickup_address a FROM merchants WHERE merchant_id=$1`, [M1]))?.a === 'House 5, Road 7, Dhanmondi', 'pickup_address saved'));

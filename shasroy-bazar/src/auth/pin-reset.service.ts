@@ -14,6 +14,7 @@ import { DataSource, EntityManager, LessThan, MoreThan } from 'typeorm';
 
 import { hashCode, isSameHash, newCode } from '../common/one-time-code.js';
 import { lockPhone } from '../common/phone-lock.js';
+import { easyPinError, isEasyPin } from '../common/pin-rules.js';
 import { MailService } from '../mail/mail.service.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { User } from '../users/entities/user.entity.js';
@@ -135,9 +136,6 @@ export class PinResetService {
     if (!reset) {
       return new NotFoundException('This request was not found or is too old. Please start again.');
     }
-    if (reset.loginType === 'merchant' && dto.pin.length !== 6) {
-      return new BadRequestException('Merchant PIN must be 6 digits');
-    }
     if (!reset.codeHash || reset.codeExpiresAt < new Date()) {
       return new BadRequestException('This code no longer works. Please ask for a new one.');
     }
@@ -160,6 +158,11 @@ export class PinResetService {
       );
     }
 
+    // checked after the code, so that nobody can find out someone's date of birth here
+    const numbers = [account.user.mobileNumber, account.merchant?.contactPhone ?? ''];
+    if (isEasyPin(dto.pin, { numbers, dateOfBirth: account.user.dateOfBirth })) {
+      return easyPinError();
+    }
     if (await this.isPinOfOtherAccount(manager, account, dto.pin)) {
       return new BadRequestException('Your customer PIN and merchant PIN must be different');
     }

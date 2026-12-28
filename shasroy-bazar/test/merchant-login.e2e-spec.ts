@@ -20,8 +20,8 @@ describe('Separate merchant login (e2e)', () => {
   const userIds: number[] = [];
   let next = 10000000 + Math.floor(Math.random() * 80000000);
   const newNumber = () => `014${(next += 1)}`;
-  const PIN = '1234';
-  const STORE_PIN = '567890';
+  const PIN = '1234'; // older customers may still have 4 digits
+  const STORE_PIN = '739164';
 
   const post = (path: string, body: object, token = '') =>
     request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body);
@@ -93,15 +93,24 @@ describe('Separate merchant login (e2e)', () => {
   });
 
   it('refuses the customer number, the customer PIN and a PIN that is not 6 digits', async () => {
-    const c = await newCustomer('123456');
+    const c = await newCustomer('852073');
     const same = await post('/merchants/register', form(c.mobileNumber), c.token).expect(400);
     expect(same.body.message).toMatch(/different mobile number/);
-    const pin = await post('/merchants/register', form(newNumber(), { pin: '123456' }), c.token).expect(400);
+    const pin = await post('/merchants/register', form(newNumber(), { pin: '852073' }), c.token).expect(400);
     expect(pin.body.message).toMatch(/different from your customer PIN/);
     for (const bad of ['1234', '12345', '1234567', 'abcdef', '', undefined]) {
       await post('/merchants/register', form(newNumber(), { pin: bad }), c.token).expect(400);
     }
     expect(await db.manager.countBy(Merchant, { user: { userId: c.userId } })).toBe(0);
+  });
+
+  it('refuses an easy merchant PIN, also the date of birth and both numbers', async () => {
+    const c = await newCustomer();
+    const number = newNumber();
+    for (const easy of ['123456', '000000', '050595', '199505', number.slice(5), c.mobileNumber.slice(0, 6)]) {
+      const res = await post('/merchants/register', form(number, { pin: easy }), c.token).expect(400);
+      expect(res.body.message).toMatch(/too easy to guess/);
+    }
   });
 
   it('refuses a number that another customer or another store uses', async () => {
@@ -113,13 +122,13 @@ describe('Separate merchant login (e2e)', () => {
 
   it('a used number is reported before the PIN is compared, so the form cannot be used to guess the customer PIN', async () => {
     const other = await newStore();
-    const c = await newCustomer('123456');
-    await post('/merchants/register', form(other.storeNumber, { pin: '123456' }), c.token).expect(409);
+    const c = await newCustomer('852073');
+    await post('/merchants/register', form(other.storeNumber, { pin: '852073' }), c.token).expect(409);
   });
 
   it('a store number cannot be registered as a new customer', async () => {
     const s = await newStore();
-    const person = { fullName: 'Test Person', email: `m${next}@otp.test`, dateOfBirth: '1995-05-05', pin: PIN, termsConsent: true };
+    const person = { fullName: 'Test Person', email: `m${next}@otp.test`, dateOfBirth: '1995-05-05', pin: '640275', termsConsent: true };
     await post('/auth/register', { ...person, mobileNumber: s.storeNumber }).expect(409);
 
     // the number becomes a store number while the customer is still typing the email code
@@ -198,7 +207,7 @@ describe('Separate merchant login (e2e)', () => {
     await post('/merchants/store-login', { contactPhone: number, pin: STORE_PIN }, old.token).expect(201);
     await storeLogin(number).expect(201);
     // a stolen customer login cannot change the merchant PIN later
-    await post('/merchants/store-login', { contactPhone: newNumber(), pin: '111222' }, old.token).expect(409);
+    await post('/merchants/store-login', { contactPhone: newNumber(), pin: '640275' }, old.token).expect(409);
     await storeLogin(number).expect(201);
   });
 
