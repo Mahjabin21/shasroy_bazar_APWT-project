@@ -9,6 +9,7 @@ import { API_URL, authHeader } from "@/lib/api"
 import { adminMenu, adminSections, merchantMenu, merchantSections, MenuItem, MenuSection } from "@/lib/menu"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 import Initials from "./Initials"
 
@@ -98,13 +99,14 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel={panel} homeHref={home} sections={sections} activeHref={current?.href ?? ""}>
                     {
-                        (role == "admin") ? (<></>) : (
+                        (role == "admin") ? (<></>) : (<>
+                            <SwitchAccount href="/login?as=user" title="Switch to customer account" text="Shop with your customer number" onClick={() => setMenuOpen(false)} />
                             <div className="rounded-xl bg-gold-tint border border-gold-line p-4 mt-4">
                                 <p className="font-semibold">Need help?</p>
                                 <p className="text-[13px] text-muted my-1">Raise a complaint or contact support.</p>
                                 <Link href="/complaints" onClick={() => setMenuOpen(false)} className="text-[13px] font-semibold text-gold-text hover:underline">Open support →</Link>
                             </div>
-                        )
+                        </>)
                     }
             </MenuDrawer>
 

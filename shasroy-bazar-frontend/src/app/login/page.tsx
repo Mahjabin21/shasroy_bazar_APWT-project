@@ -1,11 +1,12 @@
 "use client"
-import { useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
-import { useRouter } from "next/navigation"
-import { API_URL, getErrorMessage } from "@/lib/api"
-import { saveLogin, Role } from "@/lib/auth"
+import { useRouter, useSearchParams } from "next/navigation"
+import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { getRole, getToken, saveLogin, Role } from "@/lib/auth"
+import { MerchantApplication } from "@/lib/types"
 import Message from "@/components/Message"
 import LogoHeader from "@/components/LogoHeader"
 import BrandPanel from "@/components/BrandPanel"
@@ -44,12 +45,33 @@ const titles: Record<Role, { title: string, text: string }> = {
 }
 
 
+// The menu opens this page with ?as=merchant or ?as=user to switch between the two accounts of one person
 export default function LoginPage() {
+    return (
+        <Suspense>
+            <LoginStart />
+        </Suspense>
+    )
+}
+
+
+function LoginStart() {
+
+    const as = useSearchParams().get("as")
+
+    // a new key starts the form again when the address changes
+    return (
+        <LoginForm key={as} startRole={(as == "merchant") ? "merchant" : "user"} />
+    )
+}
+
+
+function LoginForm({ startRole }: { startRole: Role }) {
 
     const router = useRouter()
 
     let [formData, setFormData] = useState<FormData>({
-        role: "user",
+        role: startRole,
         mobileNumber: "",
         pin: "",
         email: "",
@@ -58,6 +80,26 @@ export default function LoginPage() {
 
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [error, setError] = useState<string>("")
+
+    // switching from the customer account: the store number is filled in, the PIN never is
+    useEffect(() => {
+        async function loadStoreNumber() {
+            try {
+                const res = await axios.get<{ application: MerchantApplication | null }>(API_URL + "/merchants/application", authHeader())
+                const store = res.data.application
+                if (store?.hasStoreLogin) {
+                    setFormData((old) => ({ ...old, mobileNumber: store.contactPhone }))
+                }
+            }
+            catch {
+                // the number can still be typed
+            }
+        }
+
+        if (startRole == "merchant" && getRole() == "user") {
+            loadStoreNumber()
+        }
+    }, [startRole])
 
     const Validate = () => {
 
@@ -80,7 +122,12 @@ export default function LoginPage() {
                 errorObj.mobileNumber = "Enter an 11-digit Bangladeshi number starting with 01"
             }
 
-            if (!/^\d{4,6}$/.test(formData.pin)) {
+            if (formData.role == "merchant") {
+                if (!/^\d{6}$/.test(formData.pin)) {
+                    errorObj.pin = "Merchant PIN is 6 digits"
+                }
+            }
+            else if (!/^\d{4,6}$/.test(formData.pin)) {
                 errorObj.pin = "PIN must be 4 to 6 digits"
             }
         }
@@ -92,6 +139,9 @@ export default function LoginPage() {
 
     const sendData = async () => {
         setError("")
+
+        // someone who switches is still logged in to the other account
+        const oldToken = getToken()
 
         try {
             if (formData.role == "admin") {
@@ -117,6 +167,11 @@ export default function LoginPage() {
                 })
                 saveLogin(res.data.accessToken, "user", formData.mobileNumber)
                 router.push("/customer")
+            }
+
+            if (oldToken) {
+                // the old login stops working; if this fails, it ends by itself within a day
+                axios.post(API_URL + "/auth/logout", {}, authHeader(oldToken)).catch(() => { })
             }
 
             // re-render the sidebar (a server component) with the new login
@@ -162,14 +217,14 @@ export default function LoginPage() {
                         </>
                     ) : (
                         <>
-                            <label className="label" htmlFor="mobileNumber">Mobile number</label>
+                            <label className="label" htmlFor="mobileNumber">{(formData.role == "merchant") ? "Store mobile number" : "Mobile number"}</label>
                             <input className="input w-full" type="text" id="mobileNumber" placeholder="01XXXXXXXXX" value={formData.mobileNumber} onChange={(e) => {
                                 setFormData({ ...formData, mobileNumber: e.target.value })
                             }}></input>
                             <span className="error-text">{errorData.mobileNumber}</span>
 
-                            <label className="label mt-5" htmlFor="pin">PIN</label>
-                            <input className="input w-full" type="password" id="pin" placeholder="4 to 6 digits" value={formData.pin} onChange={(e) => {
+                            <label className="label mt-5" htmlFor="pin">{(formData.role == "merchant") ? "Merchant PIN" : "PIN"}</label>
+                            <input className="input w-full" type="password" id="pin" placeholder={(formData.role == "merchant") ? "6 digits" : "4 to 6 digits"} value={formData.pin} onChange={(e) => {
                                 setFormData({ ...formData, pin: e.target.value })
                             }}></input>
                             <span className="error-text">{errorData.pin}</span>
@@ -184,7 +239,7 @@ export default function LoginPage() {
 
             {
                 (formData.role == "merchant") ? (
-                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Use the same mobile number and PIN as your customer account. This works after an administrator approves your store.</p>
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Use your store number and merchant PIN, not the ones of your customer account. This works after an administrator approves your store. No store yet, or no merchant PIN? Log in as a customer and open <b>Become a Merchant</b>.</p>
                 ) : (formData.role == "admin") ? (
                     <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Admin access is restricted.</p>
                 ) : (
@@ -196,7 +251,7 @@ export default function LoginPage() {
                 {
                     roles.filter((r) => r.value != formData.role).map((r) => (
                         <button key={r.value} type="button" className="link" onClick={() => {
-                            setFormData({ ...formData, role: r.value })
+                            setFormData({ ...formData, role: r.value, mobileNumber: "", pin: "" })
                             setErrorData({})
                             setError("")
                         }}>{r.label}</button>
