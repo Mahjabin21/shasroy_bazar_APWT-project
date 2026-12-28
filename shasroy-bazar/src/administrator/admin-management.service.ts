@@ -263,16 +263,21 @@ export class AdminManagementService {
   }
 
   // ---------------- FR-67 Payment gateway supervision ----------------
-  // Integration status is reported honestly: Release 1 only has a simulated
-  // gateway, so every channel is reported as SIMULATED.
+  // Integration status is reported honestly: SSLCommerz runs in its sandbox (test money),
+  // the other methods are demo payments, so they are reported as SIMULATED.
   async getPaymentChannels() {
-    const channels = ['bKash', 'Nagad', 'Card', 'Bank Transfer'];
+    const channels = ['SSLCommerz', 'bKash', 'Nagad', 'Card', 'Bank Transfer'];
+    const sslcommerzReady = Boolean(process.env.SSLCZ_STORE_ID && process.env.SSLCZ_STORE_PASSWORD);
     const orderStats: any[] = await this.dataSource.query(`
       SELECT payment_method,
              COUNT(*)::int AS total,
              COUNT(*) FILTER (WHERE payment_status = 'Success')::int AS success,
              COUNT(*) FILTER (WHERE payment_status = 'Failed')::int AS failed,
              COUNT(*) FILTER (WHERE payment_status = 'Refunded')::int AS refunded,
+             COUNT(*) FILTER (WHERE payment_status = 'Pending')::int AS pending,
+             COUNT(*) FILTER (WHERE payment_status = 'Under Review')::int AS under_review,
+             COUNT(*) FILTER (WHERE payment_status = 'Cancelled')::int AS cancelled,
+             COUNT(*) FILTER (WHERE payment_status = 'Needs Refund')::int AS needs_refund,
              MAX(initiated_at) AS last_transaction_at
       FROM "Payment" GROUP BY payment_method`);
     const adStats: any[] = await this.dataSource.query(`
@@ -283,19 +288,24 @@ export class AdminManagementService {
       FROM advertising_payment GROUP BY payment_method`);
 
     return {
-      gatewayMode: 'SIMULATED',
-      note: 'No live payment provider is integrated in Release 1. Statistics come from simulated transactions.',
+      gatewayMode: sslcommerzReady ? 'SANDBOX' : 'SIMULATED',
+      note: sslcommerzReady
+        ? 'Online payments use the SSLCommerz sandbox (test money). The other methods are demo payments. No real money moves.'
+        : 'SSLCommerz is not set up on this server, so only demo payments work. No real money moves.',
       channels: channels.map((method) => {
         const o = orderStats.find((s) => s.payment_method === method);
         const a = adStats.find((s) => s.payment_method === method);
         const total = (o?.total ?? 0) + (a?.total ?? 0);
         const success = (o?.success ?? 0) + (a?.success ?? 0);
+        // a payment that is still open is not a success or a failure yet
+        const finished = total - (o?.pending ?? 0) - (o?.under_review ?? 0);
+        const sslcommerzStatus = sslcommerzReady ? 'SANDBOX' : 'NOT SET UP';
         return {
           paymentMethod: method,
-          integrationStatus: 'SIMULATED',
-          orderPayments: o ?? { total: 0, success: 0, failed: 0, refunded: 0 },
+          integrationStatus: method === 'SSLCommerz' ? sslcommerzStatus : 'SIMULATED',
+          orderPayments: o ?? { total: 0, success: 0, failed: 0, refunded: 0, pending: 0, under_review: 0, cancelled: 0, needs_refund: 0 },
           advertisingPayments: a ?? { total: 0, success: 0, failed: 0 },
-          successRate: total ? Math.round((success / total) * 1000) / 10 : null,
+          successRate: finished ? Math.round((success / finished) * 1000) / 10 : null,
           lastTransactionAt: o?.last_transaction_at ?? null,
         };
       }),
