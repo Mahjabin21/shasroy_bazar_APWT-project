@@ -23,6 +23,23 @@ export class User {
 })
   mobileNumber: string;
 
+  // Empty for accounts made before email verification. Never sent in API responses
+  @Exclude({ toPlainOnly: true })
+  @Column({
+    type: 'varchar',
+    length: 254,
+    nullable: true,
+    unique: true,
+  })
+  email: string | null;
+
+  @Column({
+    name: 'email_verified_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  emailVerifiedAt: Date | null;
+
   @Column({ 
     name: 'date_of_birth', 
     type: 'date' 

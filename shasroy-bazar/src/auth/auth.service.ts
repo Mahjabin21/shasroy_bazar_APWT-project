@@ -1,7 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BadRequestException } from '@nestjs/common';
 import { UnauthorizedException } from '@nestjs/common';
-import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { RevokedToken } from './entities/revoked-token.entity.js';
 
@@ -14,7 +12,6 @@ import { JwtService } from '@nestjs/jwt';
 import { User } from '../users/entities/user.entity.js';
 import { Administrator } from '../administrator/entities/administrator.entity.js';
 
-import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { AdminLoginDto } from './dto/admin-login.dto.js';
 
@@ -37,8 +34,6 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  // FR-01: approved minimum age (SRE illustrative value 18, configurable)
-  private readonly minimumAge = Number(process.env.MIN_USER_AGE ?? 18);
   // FR-05: failed login policy (SRE illustrative values, configurable)
   private readonly maxLoginAttempts = Number(process.env.LOGIN_MAX_ATTEMPTS ?? 5);
   private readonly lockMinutes = Number(process.env.LOGIN_LOCK_MINUTES ?? 15);
@@ -87,59 +82,6 @@ export class AuthService {
 
     return {
       message: 'Logout successful. This token can no longer be used.',
-    };
-  }
-
-  // USER REGISTRATION
-  async register(registerDto: RegisterDto) {
-
-    // Check whether the mobile number already exists
-    const existingUser = await this.userRepository.findOne({
-      where: {
-        mobileNumber: registerDto.mobileNumber,
-      },
-    });
-
-    if (existingUser) {
-      throw new ConflictException(
-        'Mobile number is already registered',
-      );
-    }
-
-    // FR-01: applicant must meet the minimum age
-    const birthDate = new Date(registerDto.dateOfBirth);
-    if (Number.isNaN(birthDate.getTime()) || birthDate > new Date()) {
-      throw new BadRequestException('Invalid date of birth');
-    }
-    const minBirthDate = new Date();
-    minBirthDate.setFullYear(minBirthDate.getFullYear() - this.minimumAge);
-    if (birthDate > minBirthDate) {
-      throw new BadRequestException(
-        `Applicant must be at least ${this.minimumAge} years old`,
-      );
-    }
-
-    // Hash the PIN before saving it
-    const pinHash = await bcrypt.hash(registerDto.pin, 10);
-
-    // Create the new user
-    const user = this.userRepository.create({
-      fullName: registerDto.fullName,
-      mobileNumber: registerDto.mobileNumber,
-      dateOfBirth: registerDto.dateOfBirth,
-      pinHash: pinHash,
-      termsConsent: registerDto.termsConsent,
-    });
-
-    // Save the user to the database
-    const savedUser = await this.userRepository.save(user);
-
-    // Never return the PIN or PIN hash
-    return {
-      message: 'User registered successfully',
-      userId: savedUser.userId,
-      fullName: savedUser.fullName,
-      mobileNumber: savedUser.mobileNumber,
     };
   }
 

@@ -6,10 +6,12 @@ import Logo from "@/components/Logo"
 import { API_URL, getErrorMessage } from "@/lib/api"
 import Message from "@/components/Message"
 import BrandPanel from "@/components/BrandPanel"
+import VerifyEmail, { type CodeSentData } from "./VerifyEmail"
 
 export type FormData = {
     fullName: string,
     mobileNumber: string,
+    email: string,
     dateOfBirth: string,
     pin: string,
     confirmPin: string,
@@ -20,6 +22,7 @@ export type ErrorData =
     {
         fullName?: string,
         mobileNumber?: string,
+        email?: string,
         dateOfBirth?: string,
         pin?: string,
         confirmPin?: string,
@@ -32,6 +35,7 @@ export default function RegisterPage() {
     let [formData, setFormData] = useState<FormData>({
         fullName: "",
         mobileNumber: "",
+        email: "",
         dateOfBirth: "",
         pin: "",
         confirmPin: "",
@@ -39,6 +43,9 @@ export default function RegisterPage() {
     })
 
     let [errorData, setErrorData] = useState<ErrorData>({})
+    // filled after the backend emails a code: the page then shows step 2
+    let [sent, setSent] = useState<CodeSentData>()
+    let [busy, setBusy] = useState<boolean>(false)
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
 
@@ -58,6 +65,13 @@ export default function RegisterPage() {
         }
         else if (!/^01\d{9}$/.test(formData.mobileNumber)) {
             errorObj.mobileNumber = "Enter an 11-digit Bangladeshi number starting with 01"
+        }
+
+        if (formData.email.trim().length == 0) {
+            errorObj.email = "Email is required"
+        }
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+            errorObj.email = "Enter a valid email address"
         }
 
         if (formData.dateOfBirth.length == 0) {
@@ -92,22 +106,31 @@ export default function RegisterPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setBusy(true)
 
         try {
-            await axios.post(API_URL + "/auth/register", {
+            const res = await axios.post<CodeSentData>(API_URL + "/auth/register", {
                 fullName: formData.fullName.trim(),
                 mobileNumber: formData.mobileNumber,
+                email: formData.email.trim(),
                 dateOfBirth: formData.dateOfBirth,
                 pin: formData.pin,
                 termsConsent: formData.termsConsent,
             })
 
-            setSuccess("Account created. You can now log in with your mobile number and PIN.")
-            setFormData({ fullName: "", mobileNumber: "", dateOfBirth: "", pin: "", confirmPin: "", termsConsent: false })
+            setSent(res.data)
         }
         catch (err) {
             setError(getErrorMessage(err))
         }
+
+        setBusy(false)
+    }
+
+    const showAccountCreated = () => {
+        setSent(undefined)
+        setSuccess("Account created. You can now log in with your mobile number and PIN.")
+        setFormData({ fullName: "", mobileNumber: "", email: "", dateOfBirth: "", pin: "", confirmPin: "", termsConsent: false })
     }
 
 
@@ -119,6 +142,10 @@ export default function RegisterPage() {
                 <Logo width={200} height={60} className="lg:hidden w-[200px] h-auto" />
                 <p className="self-end text-xs font-bold tracking-wide text-muted">CUSTOMER</p>
                 <div className="w-full max-w-[560px] m-auto py-6">
+                    {
+                    (sent) ? (
+                    <VerifyEmail sent={sent} onVerified={showAccountCreated} onBack={() => setSent(undefined)} />
+                    ) : (
                     <div>
                         <h1 className="text-[32px] font-bold leading-tight">Create your account</h1>
                         <p className="text-base text-muted mt-1.5 mb-6">Join your neighborhood marketplace today.</p>
@@ -146,6 +173,14 @@ export default function RegisterPage() {
                                     setFormData({ ...formData, mobileNumber: e.target.value })
                                 }}></input>
                                 <span className="error-text">{errorData.mobileNumber}</span>
+                            </div>
+
+                            <div>
+                                <label className="label" htmlFor="email">Email</label>
+                                <input className="input w-full" type="text" inputMode="email" id="email" placeholder="We will send a code here" value={formData.email} onChange={(e) => {
+                                    setFormData({ ...formData, email: e.target.value })
+                                }}></input>
+                                <span className="error-text">{errorData.email}</span>
                             </div>
 
                             <div>
@@ -181,13 +216,15 @@ export default function RegisterPage() {
                             </label>
                             <span className="error-text">{errorData.termsConsent}</span>
 
-                            <input className="btn btn-primary mt-5 w-full" type="submit" value="Create account"></input>
+                            <input className="btn btn-primary mt-5 w-full" type="submit" disabled={busy} value="Continue"></input>
                         </form>
 
                         <Message success={success} error={error} />
 
                         <p className="text-center text-muted mt-5">Already registered? <Link href="/login" className="link ml-1">Log in</Link></p>
                     </div>
+                    )
+                    }
                 </div>
                 <p className="text-center text-xs text-muted">Your information is kept private and secure.</p>
             </main>

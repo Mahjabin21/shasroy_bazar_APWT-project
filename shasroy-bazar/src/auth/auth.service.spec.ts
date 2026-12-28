@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as bcrypt from 'bcrypt';
-import { ConflictException, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 
 function makeService(user: any) {
@@ -16,18 +16,7 @@ function makeService(user: any) {
   return { svc, saved };
 }
 
-describe('AuthService (FR-01, FR-05)', () => {
-  it('duplicate mobile number -> 409', async () => {
-    const { svc } = makeService({ userId: 5 });
-    await expect(svc.register({ fullName: 'A', mobileNumber: '01710000001', dateOfBirth: '1990-01-01', pin: '1234', termsConsent: true })).rejects.toBeInstanceOf(ConflictException);
-  });
-
-  it('applicant under 18 is refused', async () => {
-    const { svc } = makeService(null);
-    const dob = new Date(Date.now() - 10 * 365 * 86400000).toISOString().slice(0, 10);
-    await expect(svc.register({ fullName: 'Kid', mobileNumber: '01710000002', dateOfBirth: dob, pin: '1234', termsConsent: true })).rejects.toBeInstanceOf(BadRequestException);
-  });
-
+describe('AuthService (FR-05)', () => {
   it('locks the account after 5 wrong PINs', async () => {
     const user: any = { userId: 1, mobileNumber: '01710000003', accountStatus: 'active', pinHash: await bcrypt.hash('1234', 4), failedLoginAttempts: 0, lockedUntil: null };
     const { svc } = makeService(user);

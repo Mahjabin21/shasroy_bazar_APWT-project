@@ -64,6 +64,30 @@ Test payments only, no real money. Add `SSLCZ_STORE_ID` and `SSLCZ_STORE_PASSWOR
 
 On the last page, choose **Success**, **Failed** or **Success with risk** (the order stays on hold). Never use a real card.
 
+### Email code at registration
+
+A new customer types a code from their email before the account is created.
+
+- **On your own laptop:** nothing to set up. The email is saved in the `dev-mails` folder. Open the newest file to see the code.
+- **Real emails:** use EmailJS, which sends from your own Gmail. It is free for 200 emails a month:
+  1. Make an account at https://www.emailjs.com. No card or phone number is needed.
+  2. **Email Services**: add Gmail, connect your account and allow it to send email on your behalf.
+  3. **Email Templates**: make a template with **To Email** `{{to_email}}`, **Subject** `{{subject}}` and **Content** `{{message}}`. Click **Save** first, then copy the template ID.
+  4. **Account > Security > API Settings**: choose **Server-side** and click **Save Changes**.
+  5. Put the service ID, template ID, public key and private key in `.env`, then restart the backend. Never commit them.
+
+If the terminal says `Email could not be sent`, look at the number after it:
+
+| Number | What to do |
+| --- | --- |
+| 400 or 404 | An ID or key in `.env` is wrong, or the template was not saved |
+| 403 | Do step 4 again |
+| 412 | Connect Gmail again and allow it to send email |
+| 422 | **To Email** in the template must be `{{to_email}}` |
+| 429 | Wait a minute, or the 200 emails of this month are used |
+
+After you pull this change, run `npm install` and `npm run migration:run`. Accounts made before it keep working without an email.
+
 ### Changing a table
 
 Tables change only through migrations. After you edit an entity:
@@ -94,7 +118,7 @@ $ npm run start:prod
 # unit tests
 $ npm run test
 
-# e2e tests
+# integration tests (real database from .env, run the migrations first)
 $ npm run test:e2e
 
 # test coverage

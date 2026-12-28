@@ -46,6 +46,8 @@ jobs:
       DB_USERNAME: ci
       DB_PASSWORD: ci
       DB_DATABASE: ci
+      # only for the tests, not used anywhere else
+      JWT_SECRET: ci_only_secret_for_automated_tests
     defaults:
       run:
         working-directory: shasroy-bazar
@@ -62,3 +64,5 @@ jobs:
       - run: npm test
       # the migrations must build every table on an empty database
       - run: npm run migration:run
+      # real requests against that database
+      - run: npm run test:e2e

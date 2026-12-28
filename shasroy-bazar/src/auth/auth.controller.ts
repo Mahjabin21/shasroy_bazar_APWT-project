@@ -1,7 +1,6 @@
 import { Controller, Body, Post, UseGuards, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
-import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { AdminLoginDto } from './dto/admin-login.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -14,24 +13,6 @@ export class AuthController {
     private readonly authService: AuthService,
   ) {}
 
-
-
-  @ApiBody({
-  schema: {
-    example: {
-      fullName: 'Test Customer',
-      mobileNumber: '01712345678',
-      dateOfBirth: '2002-05-15',
-      pin: '1234',
-      termsConsent: true,
-    },
-  },
-})
-  // User registration endpoint
-  @Post('register')
-  register(@Body() registerDto: RegisterDto) {
-    return this.authService.register(registerDto);
-  }
 
   // User login endpoint
   @ApiBody({

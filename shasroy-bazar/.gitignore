@@ -8,6 +8,9 @@
 # TypeScript build cache
 *.tsbuildinfo
 
+# Emails saved on a developer laptop (they contain one-time codes)
+/dev-mails
+
 # Logs
 logs
 *.log

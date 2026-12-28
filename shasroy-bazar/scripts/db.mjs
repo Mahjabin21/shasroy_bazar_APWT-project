@@ -105,6 +105,17 @@ async function addAdmin() {
   console.log('Admin account ready');
 }
 
+// Demo users go straight into the database, because normal registration needs a code from an email
+async function addUser(fullName, mobileNumber, email, dateOfBirth, pin) {
+  let client = connect(env.DB_DATABASE);
+  await client.connect();
+  await client.query(
+    "insert into users (full_name, mobile_number, email, email_verified_at, date_of_birth, pin_hash, terms_consent, registration_status) values ($1, $2, $3, now(), $4, $5, true, 'registered')",
+    [fullName, mobileNumber, email, dateOfBirth, await bcrypt.hash(pin, 10)],
+  );
+  await client.end();
+}
+
 async function seed() {
   try {
     await axios.get(api + '/api');
@@ -131,7 +142,7 @@ async function seed() {
   console.log('Zones: Dhanmondi, Mirpur');
 
   // customer: registered, eKYC verified, zone chosen
-  await call('customer register', 'post', '/auth/register', { fullName: 'Rahim Uddin', mobileNumber: '01711111111', dateOfBirth: '1998-05-10', pin: '1234', termsConsent: true });
+  await addUser('Rahim Uddin', '01711111111', 'customer@example.com', '1998-05-10', '1234');
   tokens.user = (await call('customer login', 'post', '/auth/login', { mobileNumber: '01711111111', pin: '1234' })).accessToken;
   await call('customer eKYC', 'post', '/ekyc/submit', { nidNumber: '1234567890', nidFrontUrl: 'https://example.com/nid-front.jpg', nidBackUrl: 'https://example.com/nid-back.jpg', selfieUrl: 'https://example.com/selfie.jpg', consent: true }, 'user');
   let pendingEkyc = await call('pending eKYC', 'get', '/administrator/ekyc/pending', null, 'admin');
@@ -140,7 +151,7 @@ async function seed() {
   console.log('Customer: Rahim Uddin');
 
   // merchant: applied, approved, zone assigned
-  await call('merchant user register', 'post', '/auth/register', { fullName: 'Karim Ahmed', mobileNumber: '01722222222', dateOfBirth: '1990-02-02', pin: '5678', termsConsent: true });
+  await addUser('Karim Ahmed', '01722222222', 'merchant@example.com', '1990-02-02', '5678');
   tokens.merchantUser = (await call('merchant user login', 'post', '/auth/login', { mobileNumber: '01722222222', pin: '5678' })).accessToken;
   await call('merchant apply', 'post', '/merchants/register', { businessName: 'Fresh Farm Store', businessCategory: 'Grocery', contactPerson: 'Karim Ahmed', contactPhone: '01722222222', tradeLicenseRef: 'TL-2026-001', pickupAddress: 'House 5, Road 7, Dhanmondi, Dhaka', pickupInstructions: 'Ring the bell and show your pickup code' }, 'merchantUser');
   await call('merchant document', 'post', '/merchants/documents', { documentType: 'TRADE_LICENSE', documentUrl: 'https://example.com/trade-license.pdf' }, 'merchantUser');

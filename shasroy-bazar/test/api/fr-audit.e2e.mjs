@@ -11,7 +11,8 @@
 import pg from 'pg';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:3100';
 const OUT = process.argv[2] ?? 'audit-results.json';
@@ -161,21 +162,40 @@ async function main() {
   await T('FR-08', 'Unknown zone -> 404', 'GET', '/service-zones/99999', { token: A }, 404);
 
   // ================= FR-01 Registration =================
-  const reg = (mobile, name, dob = '1995-05-05', pin = '1234') =>
-    api('POST', '/auth/register', { body: { fullName: name, mobileNumber: mobile, dateOfBirth: dob, pin, termsConsent: true } });
-  await T('FR-01', 'Register customer U1', 'POST', '/auth/register', { body: { fullName: 'Customer One', mobileNumber: '01710000001', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 201,
+  const form = (mobile, name, extra = {}) => ({ fullName: name, mobileNumber: mobile, email: `u${mobile}@audit.test`, dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true, ...extra });
+  // the newest code that was emailed to this address
+  const codeFor = (email) => {
+    const mails = readdirSync(process.env.MAIL_OUTBOX_DIR).sort().map((f) => readFileSync(join(process.env.MAIL_OUTBOX_DIR, f), 'utf8'));
+    return mails.findLast((m) => m.startsWith(`To: ${email}\n`))?.match(/code is (\d+)/)?.[1];
+  };
+  const reg = async (mobile, name) => {
+    const r = await api('POST', '/auth/register', { body: form(mobile, name) });
+    return api('POST', '/auth/register/verify', { body: { registrationId: r.body.registrationId, code: codeFor(`u${mobile}@audit.test`) } });
+  };
+  const r1 = await T('FR-01', 'Register customer U1 (step 1: code sent)', 'POST', '/auth/register', { body: form('01710000001', 'Customer One') }, 201,
+    async () => ok(!(await one(`SELECT 1 FROM users WHERE mobile_number='01710000001'`)), 'no account before the code is verified'));
+  const id1 = r1.body?.registrationId;
+  const code1 = codeFor('u01710000001@audit.test');
+  await T('FR-01.1', 'Wrong code -> 400 and tries left', 'POST', '/auth/register/verify', { body: { registrationId: id1, code: code1 === '000000' ? '111111' : '000000' } }, 400,
+    async (r) => ok(/4 tries left/.test(r.body?.message), r.body?.message));
+  await T('FR-01.1', 'Code stored only as a hash', 'POST', '/auth/register/resend', { body: { registrationId: id1 } }, 429,
+    async () => ok((await one('SELECT code_hash h FROM pending_registrations WHERE registration_id=$1', [id1]))?.h?.length === 64, 'hash only; resend refused within 60 seconds'));
+  await T('FR-01.1', 'Correct code creates U1', 'POST', '/auth/register/verify', { body: { registrationId: id1, code: code1 } }, 201,
     async () => {
-      const u = await one(`SELECT pin_hash, registration_status, ekyc_status FROM users WHERE mobile_number='01710000001'`);
-      return ok(u && u.pin_hash !== '1234' && u.pin_hash.startsWith('$2'), `pin stored hashed; registration_status=${u?.registration_status}, ekyc_status=${u?.ekyc_status}`);
+      const u = await one(`SELECT pin_hash, registration_status, ekyc_status, email_verified_at FROM users WHERE mobile_number='01710000001'`);
+      return ok(u && u.pin_hash.startsWith('$2') && u.registration_status === 'registered' && u.email_verified_at, `pin stored hashed; registration_status=${u?.registration_status}, ekyc_status=${u?.ekyc_status}`);
     });
-  await T('FR-01', 'Duplicate mobile number -> 409', 'POST', '/auth/register', { body: { fullName: 'Dup', mobileNumber: '01710000001', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 409,
+  await T('FR-01.1', 'Used code -> 404', 'POST', '/auth/register/verify', { body: { registrationId: id1, code: code1 } }, 404);
+  await T('FR-01', 'Duplicate mobile number -> 409', 'POST', '/auth/register', { body: { fullName: 'Dup', mobileNumber: '01710000001', email: 'bad01710000001@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 409,
     async () => ok(Number((await one(`SELECT count(*) c FROM users WHERE mobile_number='01710000001'`)).c) === 1, 'still exactly one row'));
-  await T('FR-01', 'Invalid Bangladeshi mobile -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '12345', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 400);
-  await T('FR-01', 'PIN too short -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '01710000099', dateOfBirth: '1995-05-05', pin: '12', termsConsent: true } }, 400);
-  await T('FR-01', 'Terms not accepted -> 400', 'POST', '/auth/register', { body: { fullName: 'NoTerms', mobileNumber: '01710000098', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: false } }, 400,
+  await T('FR-01', 'Invalid Bangladeshi mobile -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '12345', email: 'bad12345@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true } }, 400);
+  await T('FR-01', 'PIN too short -> 400', 'POST', '/auth/register', { body: { fullName: 'Bad', mobileNumber: '01710000099', email: 'bad01710000099@audit.test', dateOfBirth: '1995-05-05', pin: '12', termsConsent: true } }, 400);
+  await T('FR-01', 'Terms not accepted -> 400', 'POST', '/auth/register', { body: { fullName: 'NoTerms', mobileNumber: '01710000098', email: 'bad01710000098@audit.test', dateOfBirth: '1995-05-05', pin: '1234', termsConsent: false } }, 400,
     async () => ok(!(await one(`SELECT 1 FROM users WHERE mobile_number='01710000098'`)), 'no row created'));
-  await T('FR-01', 'Applicant under minimum age (18) -> 400', 'POST', '/auth/register', { body: { fullName: 'Kid', mobileNumber: '01710000097', dateOfBirth: day(-365 * 12), pin: '1234', termsConsent: true } }, 400,
+  await T('FR-01', 'Applicant under minimum age (18) -> 400', 'POST', '/auth/register', { body: { fullName: 'Kid', mobileNumber: '01710000097', email: 'bad01710000097@audit.test', dateOfBirth: day(-365 * 12), pin: '1234', termsConsent: true } }, 400,
     async () => ok(!(await one(`SELECT 1 FROM users WHERE mobile_number='01710000097'`)), 'no row created'));
+  await T('FR-01', 'Duplicate email -> 409', 'POST', '/auth/register', { body: form('01710000096', 'Dup Email', { email: 'U01710000001@AUDIT.test' }) }, 409);
+  await T('FR-01', 'Invalid email -> 400', 'POST', '/auth/register', { body: form('01710000095', 'Bad Email', { email: 'not-an-email' }) }, 400);
   await T('FR-01', 'Missing fields -> 400', 'POST', '/auth/register', { body: {} }, 400);
   for (const [m, n] of [['01710000002', 'Customer Two'], ['01710000003', 'Customer Three (no eKYC)'], ['01720000001', 'Merchant One Owner'], ['01720000002', 'Merchant Two Owner'], ['01720000003', 'Merchant Three Owner'], ['01730000001', 'NGO Owner']]) {
     await reg(m, n);
