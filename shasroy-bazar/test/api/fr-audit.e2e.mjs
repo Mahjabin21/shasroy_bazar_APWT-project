@@ -225,6 +225,14 @@ async function main() {
   for (let i = 0; i < 5; i++) await api('POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '0000' } });
   await T('FR-05', 'Correct PIN refused after 5 failed attempts (temporary lock) -> 401', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '1234' } }, 401,
     async (r) => ok(/lock/i.test(JSON.stringify(r.body)), 'response mentions lock'));
+  // forgotten PIN: a code by email, a new PIN, and the block is gone
+  const fp = await T('FR-05', 'Forgot PIN sends a code', 'POST', '/auth/forgot-pin', { body: { loginType: 'user', mobileNumber: '01710000051' } }, 200);
+  await new Promise((resolve) => setTimeout(resolve, 500)); // the email is sent in the background
+  const fpCode = codeFor('u01710000051@audit.test');
+  await T('FR-05', 'Reset PIN with a wrong code -> 400', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode === '000000' ? '111111' : '000000', pin: '4321' } }, 400);
+  await T('FR-05', 'Reset PIN with the right code', 'POST', '/auth/reset-pin', { body: { resetId: fp.body?.resetId, code: fpCode, pin: '4321' } }, 200);
+  await T('FR-05', 'New PIN works at once', 'POST', '/auth/login', { body: { mobileNumber: '01710000051', pin: '4321' } }, [200, 201]);
+  await T('FR-05', 'Forgot PIN for an unknown number looks the same -> 200', 'POST', '/auth/forgot-pin', { body: { loginType: 'user', mobileNumber: '01799999999' } }, 200);
 
   // ================= FR-02/03/04 eKYC =================
   const ekyc = (nid) => ({ nidNumber: nid, nidFrontUrl: 'https://img.test/f.jpg', nidBackUrl: 'https://img.test/b.jpg', selfieUrl: 'https://img.test/s.jpg', consent: true });

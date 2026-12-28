@@ -9,6 +9,8 @@ function makeService(user: any) {
     findOne: async () => user,
     create: (x: any) => x,
     save: async (x: any) => { saved.push({ ...x }); return { ...x, userId: 1 }; },
+    // login checks the PIN inside a transaction
+    manager: { transaction: (work: any) => work({ findOne: async () => user, save: async (x: any) => { saved.push({ ...x }); return x; } }) },
   };
   const jwt = { signAsync: async () => 'token', decode: () => ({ exp: Math.floor(Date.now() / 1000) + 60 }) };
   const revoked = { findOneBy: async () => null, create: (x: any) => x, save: async (x: any) => x };

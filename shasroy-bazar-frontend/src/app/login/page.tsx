@@ -228,6 +228,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
                                 setFormData({ ...formData, pin: e.target.value })
                             }}></input>
                             <span className="error-text">{errorData.pin}</span>
+                            <p className="text-right mt-2"><Link href={"/forgot-pin?as=" + formData.role} className="link">Forgot PIN?</Link></p>
                         </>
                     )
                 }
