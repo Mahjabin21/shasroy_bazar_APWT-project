@@ -29,6 +29,7 @@ export default function CustomerDonationsPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -77,6 +78,7 @@ export default function CustomerDonationsPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/donations/user-donate", {
@@ -92,6 +94,9 @@ export default function CustomerDonationsPage() {
         catch (err) {
             setError(getErrorMessage(err))
         }
+        finally {
+            setSending(false)
+        }
     }
 
 
@@ -101,7 +106,8 @@ export default function CustomerDonationsPage() {
                 <form className="card p-6 h-fit" onSubmit={(e) => {
                     e.preventDefault()
 
-                    if (Validate()) {
+                    // a second click while sending would create a second donation
+                    if (!sending && Validate()) {
                         sendData()
                     }
 
@@ -131,7 +137,7 @@ export default function CustomerDonationsPage() {
                         {(errorData.quantity) ? (<p>{errorData.quantity}</p>) : (<p></p>)}
                     </span>
 
-                    <input className="btn btn-primary mt-4" type="submit" value="Donate"></input>
+                    <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Donate"}></input>
 
                     <Message success={success} error={error} />
                 </form>

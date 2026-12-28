@@ -36,6 +36,7 @@ export default function ComplaintsPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -92,6 +93,8 @@ export default function ComplaintsPage() {
             body.relatedEntityId = Number(formData.relatedEntityId)
         }
 
+        setSending(true)
+
         try {
             await axios.post(API_URL + "/complaints", body, authHeader())
             setSuccess("Complaint submitted. You will get a notification when its status changes.")
@@ -100,6 +103,9 @@ export default function ComplaintsPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -123,7 +129,8 @@ export default function ComplaintsPage() {
                 <form className="card p-6 h-fit" onSubmit={(e) => {
                     e.preventDefault()
 
-                    if (Validate()) {
+                    // a second click while sending would create a second complaint
+                    if (!sending && Validate()) {
                         sendData()
                     }
 
@@ -172,7 +179,7 @@ export default function ComplaintsPage() {
                         {(errorData.relatedEntityId) ? (<p>{errorData.relatedEntityId}</p>) : (<p></p>)}
                     </span>
 
-                    <input className="btn btn-primary mt-4" type="submit" value="Submit complaint"></input>
+                    <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Submit complaint"}></input>
                 </form>
 
                 <div className="lg:col-span-2">
@@ -188,7 +195,7 @@ export default function ComplaintsPage() {
                                 <StatusBadge status={selected.status} />
                                 <p className="mt-2">{selected.description}</p>
                                 {(selected.relatedEntityType) ? (<p className="text-sm text-muted">Related {selected.relatedEntityType.toLowerCase()} #{selected.relatedEntityId}</p>) : (<></>)}
-                                {(selected.evidenceUrl) ? (<a href={selected.evidenceUrl} target="_blank" className="link">Evidence</a>) : (<></>)}
+                                {(selected.evidenceUrl) ? (<a href={selected.evidenceUrl} target="_blank" rel="noopener noreferrer" className="link">Evidence</a>) : (<></>)}
                                 {(selected.resolutionNotes) ? (<p className="mt-2 bg-mint rounded">Response: {selected.resolutionNotes}</p>) : (<></>)}
                             </div>
                         ) : (<></>)

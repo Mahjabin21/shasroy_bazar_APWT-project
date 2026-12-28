@@ -31,6 +31,7 @@ export default function OrganizationPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -78,6 +79,7 @@ export default function OrganizationPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/organizations/create-organization", {
@@ -91,6 +93,9 @@ export default function OrganizationPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -122,7 +127,7 @@ export default function OrganizationPage() {
                     <form className="card p-6" onSubmit={(e) => {
                         e.preventDefault()
 
-                        if (Validate()) {
+                        if (!sending && Validate()) {
                             sendData()
                         }
 
@@ -153,7 +158,7 @@ export default function OrganizationPage() {
                             {(errorData.contact_phone) ? (<p>{errorData.contact_phone}</p>) : (<p></p>)}
                         </span>
 
-                        <input className="btn btn-primary mt-4" type="submit" value="Submit application"></input>
+                        <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Submit application"}></input>
                     </form>
                 )
             }
