@@ -1,0 +1,8 @@
+# Kept out of the backend image: installed packages, build output and secrets
+node_modules
+dist
+coverage
+dev-mails
+*.log
+.env
+.env.*
