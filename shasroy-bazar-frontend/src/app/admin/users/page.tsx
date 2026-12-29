@@ -90,7 +90,7 @@ export default function AdminUsersPage() {
 
             {
                 (blocking) ? (
-                    <ConfirmModal title={"Block " + blocking.fullName + "?"} text="This person cannot log in until you unblock the account."
+                    <ConfirmModal title={"Block " + blocking.fullName + "?"} text="This person cannot log in until you unblock the account. If they own a store, its products are hidden too."
                         confirmText="Block" askReason sending={sending} error={error}
                         onConfirm={(reason) => suspend(blocking, reason)}
                         onClose={() => { setBlocking(null); clearError() }} />

@@ -242,7 +242,7 @@ export default function AdminMerchantsPage() {
                                     ) : (selected.status == "suspended" || selected.status == "deactivated") ? (
                                         <button className="btn btn-primary" onClick={() => run(
                                             () => axios.patch(API_URL + "/administrator/merchants/" + selected.merchantId + "/reactivate", {}, authHeader()),
-                                            selected.businessName + " reactivated."
+                                            selected.businessName + " reactivated. A store that was rejected before goes back to Rejected."
                                         )}>Reactivate</button>
                                     ) : (<></>)
                                 }

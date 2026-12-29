@@ -1,10 +1,12 @@
-import {Entity,PrimaryGeneratedColumn,Column,OneToMany,ManyToOne,JoinColumn} from 'typeorm';
+import {Entity,Index,PrimaryGeneratedColumn,Column,OneToMany,ManyToOne,JoinColumn} from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
 import { Administrator } from '../../administrator/entities/administrator.entity.js';
 
 import type { Relation } from 'typeorm';
 
+// The index is on LOWER(zone_name), which TypeORM cannot describe, so a migration makes it
 @Entity('service_zone')
+@Index('UQ_service_zone_name', { synchronize: false })
 export class ServiceZone {
 
   @PrimaryGeneratedColumn({

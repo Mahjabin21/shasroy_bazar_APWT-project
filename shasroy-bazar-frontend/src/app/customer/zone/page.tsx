@@ -18,6 +18,7 @@ export default function ZonePage() {
 
     let [zones, setZones] = useState<ZoneOption[]>([])
     let [selectedId, setSelectedId] = useState<number>(0)
+    let [closedZone, setClosedZone] = useState<string>("")
     let [pickedId, setPickedId] = useState<number>(0)
     let [search, setSearch] = useState<string>("")
     let [reload, setReload] = useState<number>(0)
@@ -30,8 +31,11 @@ export default function ZonePage() {
                 const res = await axios.get<{ zones: ZoneOption[] }>(API_URL + "/users/zones", authHeader())
                 setZones(res.data.zones)
 
-                const sel = await axios.get<{ selectedZone: { zoneId: number } | null }>(API_URL + "/users/selected-zone", authHeader())
-                setSelectedId((sel.data.selectedZone) ? sel.data.selectedZone.zoneId : 0)
+                const sel = await axios.get<{ selectedZone: { zoneId: number, zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
+                const zone = sel.data.selectedZone
+                const open = zone?.zoneStatus == "active"
+                setSelectedId((zone && open) ? zone.zoneId : 0)
+                setClosedZone((zone && !open) ? zone.zoneName : "")
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -64,6 +68,15 @@ export default function ZonePage() {
     return (
         <div>
             <Message success={success} error={error} />
+
+            {
+                (closedZone) ? (
+                    <div className="bg-gold-tint border border-gold-line rounded-xl p-4 mb-5" role="status">
+                        <p className="font-semibold">Your zone {closedZone} is closed now</p>
+                        <p>Choose another zone below to see products and place orders. Your old orders are still in My orders.</p>
+                    </div>
+                ) : (<></>)
+            }
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_420px] gap-5 items-start">
                 <div className="flex flex-col gap-5">
