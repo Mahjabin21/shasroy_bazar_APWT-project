@@ -144,7 +144,7 @@ async function seed() {
   // customer: registered, eKYC verified, zone chosen
   await addUser('Rahim Uddin', '01711111111', 'customer@example.com', '1998-05-10', '1234');
   tokens.user = (await call('customer login', 'post', '/auth/login', { mobileNumber: '01711111111', pin: '1234' })).accessToken;
-  await call('customer eKYC', 'post', '/ekyc/submit', { nidNumber: '1234567890', nidFrontUrl: 'https://example.com/nid-front.jpg', nidBackUrl: 'https://example.com/nid-back.jpg', selfieUrl: 'https://example.com/selfie.jpg', consent: true }, 'user');
+  await call('customer eKYC', 'post', '/ekyc/submit', { nidNumber: '1234739164', nidFrontUrl: 'https://example.com/nid-front.jpg', nidBackUrl: 'https://example.com/nid-back.jpg', selfieUrl: 'https://example.com/selfie.jpg', consent: true }, 'user');
   let pendingEkyc = await call('pending eKYC', 'get', '/administrator/ekyc/pending', null, 'admin');
   await call('verify eKYC', 'patch', `/administrator/ekyc/${pendingEkyc.applications[0].ekycId}/status`, { status: 'verified' }, 'admin');
   await call('customer zone', 'patch', '/users/select-zone', { zoneId: zoneId }, 'user');
@@ -153,13 +153,13 @@ async function seed() {
   // merchant: applied, approved, zone assigned
   await addUser('Karim Ahmed', '01722222222', 'merchant@example.com', '1990-02-02', '5678');
   tokens.merchantUser = (await call('merchant user login', 'post', '/auth/login', { mobileNumber: '01722222222', pin: '5678' })).accessToken;
-  await call('merchant apply', 'post', '/merchants/register', { businessName: 'Fresh Farm Store', businessCategory: 'Grocery', contactPerson: 'Karim Ahmed', contactPhone: '01722222222', tradeLicenseRef: 'TL-2026-001', pickupAddress: 'House 5, Road 7, Dhanmondi, Dhaka', pickupInstructions: 'Ring the bell and show your pickup code' }, 'merchantUser');
+  await call('merchant apply', 'post', '/merchants/register', { businessName: 'Fresh Farm Store', businessCategory: 'Grocery', contactPerson: 'Karim Ahmed', contactPhone: '01822222222', pin: '739164', tradeLicenseRef: 'TL-2026-001', pickupAddress: 'House 5, Road 7, Dhanmondi, Dhaka', pickupInstructions: 'Ring the bell and show your pickup code' }, 'merchantUser');
   await call('merchant document', 'post', '/merchants/documents', { documentType: 'TRADE_LICENSE', documentUrl: 'https://example.com/trade-license.pdf' }, 'merchantUser');
   let pendingMerchants = await call('pending merchants', 'get', '/administrator/merchants/pending', null, 'admin');
   let merchantId = pendingMerchants.merchants[0].merchantId;
   await call('approve merchant', 'patch', `/administrator/merchants/${merchantId}/approve`, {}, 'admin');
   await call('merchant zone', 'post', '/merchant-zones/assign', { merchantId: merchantId, zoneId: zoneId }, 'admin');
-  tokens.merchant = (await call('merchant login', 'post', '/auth/merchant-login', { mobileNumber: '01722222222', pin: '5678' })).accessToken;
+  tokens.merchant = (await call('merchant login', 'post', '/auth/merchant-login', { mobileNumber: '01822222222', pin: '739164' })).accessToken;
   console.log('Merchant: Fresh Farm Store');
 
   // products: market price + discount rule per category, then the listing, approved by admin
@@ -224,7 +224,7 @@ async function seed() {
   console.log(`
 Done. Log in at http://localhost:3001 with:
   Customer  01711111111 / PIN 1234
-  Merchant  01722222222 / PIN 5678   (Merchant login)
+  Merchant  01822222222 / PIN 739164   (Merchant login; the owner's customer login is 01722222222 / 5678)
   Admin     admin@shasroy.com / Admin@123   (Admin login)`);
 }
 

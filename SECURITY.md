@@ -38,11 +38,45 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
+## Merchant login: attacks we tried
+
+One person has two separate logins: the customer number and PIN, and the store number and 6-digit merchant PIN. Each attack has a test in `test/merchant-login.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Open the store with the customer number or PIN | The store is found only by its own number, and has its own PIN hash |
+| Change the merchant PIN with a stolen customer login | A store login can be chosen only once |
+| Choose a PIN that a stranger tries first | New PINs have 6 digits. Repeated digits, digits in order, the person's own numbers and date of birth are refused, for customers and stores |
+| Guess a PIN, also 30 guesses at once | Tries are counted one by one. 3 wrong PINs block the login for 5 minutes, every 3 more for 30 minutes. Customer and store are counted separately |
+| Use the apply form to find out the customer PIN | The PIN is compared last, after every other check |
+| Two people take one number at the same moment, as a customer or as a store | Requests for one number wait for each other, and store numbers are unique |
+| Use an open login after the store is suspended | The store status is checked on every request |
+
+## Forgotten PIN: attacks we tried
+
+Each one has a test in `test/pin-reset.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Find out which numbers have an account | The same answer, the same limits and the same error for every number. The email is sent in the background, so the time does not tell either |
+| Guess the code, also 40 guesses at once | 5 tries counted one by one, then the code ends. 3 codes an hour for one number |
+| Use a code twice, an old code, or a code of another person | One use only, 2 minutes, only the newest code, and it belongs to one request |
+| Keep using a stolen login after the PIN is changed | Every login from before the change ends |
+| Fill a person's inbox | 60 seconds between codes, 3 an hour for one number, a limit for each IP address |
+| Read codes from the database | Only a hash made with the server's secret is stored |
+
 ## Known risks
+
+PINs from before the 6-digit rule still work until the person changes them.
 
 | Risk | Level | Plan |
 | --- | --- | --- |
 | An email code does not prove that the mobile number belongs to the person | Medium | Accepted by the team lead for this release. SMS later |
+| The merchant number is not proved with a code | Medium | The admin calls the number before approving. SMS later |
+| Customers see the store number on their orders, so someone could block a store's login with wrong PINs | Low | Accepted. An open login keeps working, and Forgot PIN removes the block |
+| Someone who can read a person's email can change both PINs | Medium | Accepted. The owner gets an email about every change |
+| Accounts without an email cannot use Forgot PIN | Low | They contact support |
+| The admin login has no block after wrong passwords | High when hosted | Separate task, before hosting (S15) |
 | The register form says when a number or email already has an account (needed by FR-01) | Low | Limited requests for each IP address |
 | Someone can use up the 5 codes an hour of another person's email | Low | Accepted. It ends after an hour |
 | Behind a hosting proxy, all visitors look like one IP address, so 30 forms an hour would be the limit for everyone | High when hosted | Set `trust proxy` in the hosting task (S15) |
