@@ -3,10 +3,24 @@
 | Kind | What it proves | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | One service follows its rules. No database | `shasroy-bazar/src/**/*.spec.ts` | Yes |
+| Unit, frontend | PIN rules, cart and error messages | `shasroy-bazar-frontend/src/**/*.test.ts` | Yes |
 | Integration | Real requests with a real database, attacks included | `shasroy-bazar/test/*.e2e-spec.ts` | Yes |
 | API audit | The whole backend, rule by rule (FR numbers) | `shasroy-bazar/test/api` | No, run before a release |
 | Load | How many users one computer can serve | `shasroy-bazar/test/load` | No |
+| Docker | The images build, start together, and a customer can log in | `.github/workflows/ci.yml`, job `images` | Yes |
 | Browser | The pages work for a real person | By hand, steps below | No |
+
+## CI
+
+GitHub runs `.github/workflows/ci.yml` on every push and on every Pull Request to `main`:
+
+| Job | What it does | When |
+| --- | --- | --- |
+| `frontend` | Install, lint, test, build, type check | Every push and Pull Request |
+| `backend` | Install, lint, type check, build, test, migrations, integration tests | Every push and Pull Request |
+| `images` | Builds the Docker images, checks them, starts the project and logs in | After `frontend` and `backend` pass |
+
+A failing job stops the ones after it.
 
 ## Commands
 
@@ -26,6 +40,7 @@ Frontend, inside `shasroy-bazar-frontend`:
 
 ```bash
 npm run lint
+npm test
 npm run build
 npx tsc --noEmit
 ```
