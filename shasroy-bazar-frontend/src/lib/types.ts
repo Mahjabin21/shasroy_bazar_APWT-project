@@ -153,6 +153,15 @@ export type Merchant = {
     userId?: number,
 }
 
+// what a customer sees about their own application
+export type MerchantApplication = {
+    businessName: string,
+    contactPhone: string,
+    status: string,
+    reviewReason: string | null,
+    hasStoreLogin: boolean,
+}
+
 export type MerchantDocument = {
     documentId: number,
     merchantId: number,
