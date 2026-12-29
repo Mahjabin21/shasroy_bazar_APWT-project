@@ -2,6 +2,7 @@ import {Entity,PrimaryGeneratedColumn,Column,Index,OneToOne,ManyToOne,JoinColumn
 import { User } from '../../users/entities/user.entity.js';
 import { Administrator } from '../../administrator/entities/administrator.entity.js';
 import type { Relation } from 'typeorm';
+import { Exclude } from 'class-transformer';
 
 // Stores from before the separate merchant login have no PIN yet, and their number may be a customer number
 @Index('UQ_merchants_store_number', ['contactPhone'], { unique: true, where: '"pin_hash" IS NOT NULL' })
@@ -61,6 +62,15 @@ export class Merchant {
     select: false,
   })
   lockedUntil: Date | null;
+
+  // Logins from before this moment no longer work
+  @Exclude({ toPlainOnly: true })
+  @Column({
+    name: 'pin_changed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  pinChangedAt: Date | null;
 
   @Column({ 
     name: 'trade_license_ref', 

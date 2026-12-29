@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, IsNull, Not, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { lockPhone } from '../common/phone-lock.js';
+import { easyPinError, isEasyPin } from '../common/pin-rules.js';
 import { NotificationService } from '../notification/notification.service.js';
 import { Merchant } from './entities/merchant.entity.js';
 import { MerchantDocument } from './entities/merchant-document.entity.js';
@@ -131,6 +132,9 @@ export class MerchantsService {
   private async checkStoreLogin(manager: EntityManager, user: User, dto: StoreLoginDto, ownMerchantId = 0) {
     if (dto.contactPhone === user.mobileNumber) {
       throw new BadRequestException('Use a different mobile number from your customer account');
+    }
+    if (isEasyPin(dto.pin, { numbers: [user.mobileNumber, dto.contactPhone], dateOfBirth: user.dateOfBirth })) {
+      throw easyPinError();
     }
 
     await lockPhone(manager, dto.contactPhone);

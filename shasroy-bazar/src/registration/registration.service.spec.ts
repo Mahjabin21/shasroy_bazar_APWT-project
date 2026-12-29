@@ -11,7 +11,7 @@ const form = {
   mobileNumber: '01710000001',
   email: 'rahim@example.com',
   dateOfBirth: '1990-01-01',
-  pin: '1234',
+  pin: '739164',
   termsConsent: true,
 };
 
@@ -55,6 +55,14 @@ describe('RegistrationService (FR-01, FR-01.1)', () => {
 
     await expect(makeService().service.start({ ...form, dateOfBirth: day(1) })).rejects.toBeInstanceOf(BadRequestException);
     await expect(makeService().service.start({ ...form, dateOfBirth: day(0) })).resolves.toHaveProperty('registrationId');
+  });
+
+  it('refuses a PIN that is easy to guess, before any email is sent', async () => {
+    for (const pin of ['123456', '111111', '710000', '010190', '199001']) {
+      const { service, mails } = makeService();
+      await expect(service.start({ ...form, pin })).rejects.toThrow(/too easy to guess/);
+      expect(mails).toHaveLength(0);
+    }
   });
 
   it('emails a 6-digit code, but never returns or stores it in readable form', async () => {
@@ -104,6 +112,7 @@ describe('RegisterDto', () => {
     ['dateOfBirth', { dateOfBirth: '1000-01-01' }],
     ['pin', { pin: '123' }],
     ['pin', { pin: '1234567' }],
+    ['pin', { pin: '1234' }],
     ['termsConsent', { termsConsent: false }],
   ])('refuses a bad %s: %j', async (field, change) => {
     expect(await errorsFor(change)).toEqual([field]);

@@ -50,7 +50,7 @@ If you already have tables from before migrations, run `npm run db:reset` first.
 | Role | Login | Password or PIN |
 | --- | --- | --- |
 | Customer | 01711111111 | 1234 |
-| Merchant (Merchant login) | 01822222222 | 567890 |
+| Merchant (Merchant login) | 01822222222 | 739164 |
 | The merchant's own customer account | 01722222222 | 5678 |
 | Admin | admin@shasroy.com | Admin@123 |
 

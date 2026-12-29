@@ -65,6 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || user.accountStatus !== 'active') {
       throw new UnauthorizedException('User account is inactive or not found');
     }
+    this.checkPinNotChanged(user.pinChangedAt, payload);
 
     return {
       userId: user.userId,
@@ -96,6 +97,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (merchant.user.accountStatus !== 'active') {
       throw new UnauthorizedException('Linked user account is inactive');
     }
+    this.checkPinNotChanged(merchant.pinChangedAt, payload);
 
     return {
       userId: merchant.user.userId,
@@ -126,4 +128,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   throw new UnauthorizedException('Invalid account type');
 }
+
+  // After a forgotten PIN is changed, every older login of that account ends
+  private checkPinNotChanged(pinChangedAt: Date | null, payload: JwtPayload) {
+    if (pinChangedAt && payload.iat < Math.floor(pinChangedAt.getTime() / 1000)) {
+      throw new UnauthorizedException('Your PIN was changed. Please log in again.');
+    }
+  }
 }

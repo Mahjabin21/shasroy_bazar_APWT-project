@@ -1,4 +1,5 @@
 import { IsString, Matches } from 'class-validator';
+import { NEW_PIN } from '../../common/pin-rules.js';
 
 // The store's own login: a different number from the customer account, and a 6-digit PIN
 export class StoreLoginDto {
@@ -10,7 +11,7 @@ export class StoreLoginDto {
   contactPhone: string;
 
   @IsString()
-  @Matches(/^\d{6}$/, {
+  @Matches(NEW_PIN, {
     message: 'Merchant PIN must be 6 digits',
   })
   pin: string;

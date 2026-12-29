@@ -26,7 +26,7 @@ export class RegistrationController {
         mobileNumber: '01712345678',
         email: 'customer@example.com',
         dateOfBirth: '2002-05-15',
-        pin: '1234',
+        pin: '739164',
         termsConsent: true,
       },
     },
