@@ -3,12 +3,14 @@ import { AppModule } from './app.module.js';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
+import { frontendUrl } from './common/deploy-settings.js';
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Allow the Next.js frontend (http://localhost:3001) to call this API from the browser
+  // Allow the Next.js frontend (FRONTEND_URL in .env) to call this API from the browser
   app.enableCors({
-    origin: 'http://localhost:3001',
+    origin: frontendUrl(),
     methods: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   });

@@ -10,7 +10,7 @@ Built with the same setup and coding style as the course repository: Next.js 16.
 
 Already applied in `shasroy_bazar_APWT-project-main/shasroy-bazar`:
 
-- CORS for `http://localhost:3001` (`src/main.ts`)
+- CORS for the frontend address (`FRONTEND_URL`, `src/main.ts`)
 - `GET /merchants/zones` (a merchant's own service zones)
 - `item_name` on order items, so orders show names instead of ids
 - pickup code removed from the merchant's order list; PIN and password hashes removed from all responses
@@ -29,7 +29,8 @@ npm install
 npm run dev            # open http://localhost:3001
 ```
 
-The backend address is set in one place: `src/lib/api.ts` (`API_URL`).
+The backend address is `http://localhost:3000`. For another address, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL`.
+The code reads it in one place: `src/lib/api.ts` (`API_URL`).
 
 ## 3. First administrator
 
