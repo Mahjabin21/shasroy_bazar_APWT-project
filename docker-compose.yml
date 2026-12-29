@@ -1,0 +1,66 @@
+# Shasroy Bazar: the whole project with one command (S14)
+#
+#   docker compose up --build
+#
+# Then open http://localhost:3001 (website) and http://localhost:3000/api (API docs).
+# Steps for demo data, stopping and resetting are in DOCKER.md
+
+name: shasroy-bazar
+
+services:
+
+  # PostgreSQL, used only by the containers below
+  db:
+    image: postgres:18
+    environment:
+      # Local Docker database only. Its port is not opened outside Docker
+      POSTGRES_USER: ${DOCKER_DB_USER:-shasroy}
+      POSTGRES_PASSWORD: ${DOCKER_DB_PASSWORD:-shasroy_local}
+      POSTGRES_DB: ${DOCKER_DB_NAME:-shasroy_bazar}
+    volumes:
+      # Keeps the data when the containers stop (docker compose down -v deletes it)
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # NestJS API on port 3000. Runs the migrations, then starts
+  backend:
+    build: ./shasroy-bazar
+    env_file:
+      # Safe defaults that are in Git, so a clean laptop works
+      - path: ./shasroy-bazar/.env.example
+        required: true
+      # Your own .env, if you have one, wins over the defaults
+      - path: ./shasroy-bazar/.env
+        required: false
+    environment:
+      # Always use the Docker database above, never the one on your laptop
+      PORT: "3000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USERNAME: ${DOCKER_DB_USER:-shasroy}
+      DB_PASSWORD: ${DOCKER_DB_PASSWORD:-shasroy_local}
+      DB_DATABASE: ${DOCKER_DB_NAME:-shasroy_bazar}
+    ports:
+      - "3000:3000"
+      # The website's port is opened here too, because the frontend shares this network (see below)
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Next.js website on port 3001
+  frontend:
+    build: ./shasroy-bazar-frontend
+    # Some pages (for example the admin dashboard) call the API from the Next.js server.
+    # Sharing the backend's network makes localhost:3000 inside this container reach the backend,
+    # the same address the browser uses, so no code has to change
+    network_mode: "service:backend"
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
