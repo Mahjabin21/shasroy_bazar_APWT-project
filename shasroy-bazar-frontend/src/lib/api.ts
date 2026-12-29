@@ -2,8 +2,8 @@ import axios from "axios"
 import { getToken } from "./auth"
 
 
-// Address of the NestJS backend
-export const API_URL = "http://localhost:3000"
+// Address of the NestJS backend, without a / at the end (NEXT_PUBLIC_API_URL, see .env.example)
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000").replace(/\/+$/, "")
 
 
 // Header that sends the login token to protected routes

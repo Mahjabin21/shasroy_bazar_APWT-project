@@ -31,6 +31,13 @@ function readEnv() {
 }
 
 const env = readEnv();
+
+// These commands delete data and add demo accounts with known passwords, so they are only for your own computer
+if (env.DB_SSL === 'true') {
+  console.log('DB_SSL is true, so .env points to a hosted database. The db: commands are only for a local database.');
+  process.exit(1);
+}
+
 const api = `http://localhost:${env.PORT || 3000}`;
 
 function connect(database) {

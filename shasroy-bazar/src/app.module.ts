@@ -16,6 +16,7 @@ import { MerchantZonesModule } from './merchant-zones/merchant-zones.module.js';
 import { AdministratorModule } from './administrator/administrator.module.js';
 import { NotificationModule } from './notification/notification.module.js';
 
+import { databaseSsl } from './common/deploy-settings.js';
 import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
 import { ExpiryModule } from './expiry/expiry.module.js';
 import { ProductsModule } from './products/products.module.js';
@@ -50,6 +51,7 @@ import { PricingModule } from './pricing/pricing.module.js';
       username: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASE,
+      ssl: databaseSsl(),
       autoLoadEntities: true,
       // Tables are changed only by migrations (npm run migration:run)
       synchronize: false,

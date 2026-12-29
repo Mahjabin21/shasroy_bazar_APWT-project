@@ -50,11 +50,12 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | The EmailJS private key can send any email from our Gmail | High if it leaks | Only in `.env`, never in the frontend. Make a new one if it leaks |
 | When the database itself fails (for example it is full), NestJS writes the values of that query into the log, for every module | Medium | Separate Pull Request: one error filter that logs only the error code |
 | Limits are counted in memory, for one running backend | Low | Use a shared store if there is ever more than one |
-| CORS allows only `localhost:3001` | Setup | Change it in the hosting task (S15) |
+| CORS allows only the address in `FRONTEND_URL` | Setup | Set the live address in the hosting task (S15) |
 | No security headers (for example with `helmet`) | Low | Hosting task (S15) |
 | `npm audit`: `mysql2` (high, installed but not used, we use PostgreSQL) and `axios` (moderate) | Low | Separate Pull Request |
 
 ## When hosted
 
 - `NODE_ENV=production`, a new long `JWT_SECRET` and the four `EMAILJS_` settings
+- `FRONTEND_URL`, `BACKEND_URL` and `DB_SSL=true`, and `NEXT_PUBLIC_API_URL` for the frontend
 - No demo accounts, HTTPS only
