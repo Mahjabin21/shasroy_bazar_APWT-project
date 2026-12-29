@@ -1,0 +1,7 @@
+# Kept out of the frontend image: installed packages, build output and secrets
+node_modules
+.next
+coverage
+*.log
+.env
+.env.*
