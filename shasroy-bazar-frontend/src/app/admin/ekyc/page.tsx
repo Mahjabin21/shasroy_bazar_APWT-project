@@ -31,6 +31,7 @@ export default function AdminEkycPage() {
     let [reload, setReload] = useState<number>(0)
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -59,6 +60,7 @@ export default function AdminEkycPage() {
     async function decide(id: number, status: string) {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.patch(API_URL + "/administrator/ekyc/" + id + "/status", { status: status }, authHeader())
@@ -68,6 +70,9 @@ export default function AdminEkycPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -145,8 +150,8 @@ export default function AdminEkycPage() {
                             </div>
 
                             <div className="flex justify-end gap-3 mt-6">
-                                <button className="btn btn-danger" onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
-                                <button className="btn btn-primary" onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
+                                <button className="btn btn-danger" disabled={sending} onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
+                                <button className="btn btn-primary" disabled={sending} onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
                             </div>
                         </div>
                     )

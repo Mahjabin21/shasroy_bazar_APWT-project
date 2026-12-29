@@ -44,6 +44,7 @@ export default function EkycPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -91,6 +92,7 @@ export default function EkycPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/ekyc/submit", formData, authHeader())
@@ -99,6 +101,9 @@ export default function EkycPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -122,7 +127,7 @@ export default function EkycPage() {
                                 <form onSubmit={(e) => {
                                     e.preventDefault()
 
-                                    if (Validate()) {
+                                    if (!sending && Validate()) {
                                         sendData()
                                     }
 
@@ -175,7 +180,7 @@ export default function EkycPage() {
                                     </label>
                                     <span className="error-text">{errorData.consent}</span>
 
-                                    <input className="btn btn-primary mt-5" type="submit" value="Submit for verification →"></input>
+                                    <input className="btn btn-primary mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Submit for verification →"}></input>
                                 </form>
                             ) : (status == "verified") ? (
                                 <p className="rounded-xl bg-mint-soft border border-mint-line text-primary font-medium p-4">Your identity is verified. You can order and donate.</p>
