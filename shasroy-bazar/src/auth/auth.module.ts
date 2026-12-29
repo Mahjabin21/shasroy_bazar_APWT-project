@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
+import { PinResetController } from './pin-reset.controller.js';
+import { PinResetService } from './pin-reset.service.js';
+import { PinReset } from './entities/pin-reset.entity.js';
+import { MailModule } from '../mail/mail.module.js';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '../users/users.module.js';
@@ -17,7 +21,8 @@ import { RevokedToken } from './entities/revoked-token.entity.js';
     ConfigModule,
     AdministratorModule,
     MerchantsModule,
-    TypeOrmModule.forFeature([RevokedToken]),
+    MailModule,
+    TypeOrmModule.forFeature([RevokedToken, PinReset]),
 
     PassportModule.register({
       defaultStrategy: 'jwt',
@@ -36,8 +41,8 @@ import { RevokedToken } from './entities/revoked-token.entity.js';
     }),
   ],
 
-controllers: [AuthController],
-providers: [AuthService, JwtStrategy],
+controllers: [AuthController, PinResetController],
+providers: [AuthService, PinResetService, JwtStrategy],
 exports: [JwtModule, PassportModule],
 })
 export class AuthModule {}

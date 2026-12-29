@@ -66,7 +66,7 @@ for (const users of stages) {
   const people = Array.from({ length: Math.max(20, users * perUser) }, () => {
     next += 1;
     const number = String(next % 100000000).padStart(8, '0');
-    return { fullName: 'Load Test', mobileNumber: `019${number}`, email: `load${number}@example.com`, dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true };
+    return { fullName: 'Load Test', mobileNumber: `019${number}`, email: `load${number}@example.com`, dateOfBirth: '1995-05-05', pin: '739164', termsConsent: true };
   });
   await run('register', users, people, async (person) => {
     const res = await post('/auth/register', person);

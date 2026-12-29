@@ -102,6 +102,15 @@ export class User {
     nullable: true,
   })
   lockedUntil: Date | null;
+
+  // Logins from before this moment no longer work
+  @Exclude({ toPlainOnly: true })
+  @Column({
+    name: 'pin_changed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  pinChangedAt: Date | null;
   
 @OneToOne(() => EkycVerification, (ekyc) => ekyc.user)
 ekycVerification: Relation <EkycVerification>;
