@@ -38,31 +38,37 @@ export class AuthService {
   private readonly maxLoginAttempts = Number(process.env.LOGIN_MAX_ATTEMPTS ?? 5);
   private readonly lockMinutes = Number(process.env.LOGIN_LOCK_MINUTES ?? 15);
 
-  // FR-05: check the PIN and apply the temporary lock after repeated failures
-  private async checkPinWithLock(user: User, pin: string) {
-    if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
-      throw new UnauthorizedException(
+  // FR-05: check the PIN and apply the temporary lock after repeated failures.
+  // Customer and store logins are counted separately. The error is returned, so the caller can save first.
+  private async checkPinWithLock(
+    account: User | Merchant,
+    pin: string,
+    save: () => Promise<unknown>,
+  ): Promise<UnauthorizedException | null> {
+    if (account.lockedUntil && new Date(account.lockedUntil) > new Date()) {
+      return new UnauthorizedException(
         'Account temporarily locked after too many failed attempts. Try again later.',
       );
     }
 
-    const isPinValid = await bcrypt.compare(pin, user.pinHash);
+    const isPinValid = await bcrypt.compare(pin, account.pinHash ?? '');
 
     if (!isPinValid) {
-      user.failedLoginAttempts = (user.failedLoginAttempts ?? 0) + 1;
-      if (user.failedLoginAttempts >= this.maxLoginAttempts) {
-        user.lockedUntil = new Date(Date.now() + this.lockMinutes * 60 * 1000);
-        user.failedLoginAttempts = 0;
+      account.failedLoginAttempts = (account.failedLoginAttempts ?? 0) + 1;
+      if (account.failedLoginAttempts >= this.maxLoginAttempts) {
+        account.lockedUntil = new Date(Date.now() + this.lockMinutes * 60 * 1000);
+        account.failedLoginAttempts = 0;
       }
-      await this.userRepository.save(user);
-      throw new UnauthorizedException('Invalid mobile number or PIN');
+      await save();
+      return new UnauthorizedException('Invalid mobile number or PIN');
     }
 
-    if (user.failedLoginAttempts || user.lockedUntil) {
-      user.failedLoginAttempts = 0;
-      user.lockedUntil = null;
-      await this.userRepository.save(user);
+    if (account.failedLoginAttempts || account.lockedUntil) {
+      account.failedLoginAttempts = 0;
+      account.lockedUntil = null;
+      await save();
     }
+    return null;
   }
 
   // FR-05: logout invalidates the presented token until it would expire
@@ -109,7 +115,10 @@ export class AuthService {
    }
 
     // Compare entered PIN with stored hashed PIN (with FR-05 lockout)
-    await this.checkPinWithLock(user, loginDto.pin);
+    const pinError = await this.checkPinWithLock(user, loginDto.pin, () => this.userRepository.save(user));
+    if (pinError) {
+      throw pinError;
+    }
 
     // Information stored inside the User JWT token
     const payload = {
@@ -131,21 +140,33 @@ export class AuthService {
 
   
 // MERCHANT LOGIN
+// The store has its own number and PIN. The customer number does not work here.
 async merchantLogin(loginDto: LoginDto) {
 
-  // Find the user using the mobile number
-  const user = await this.userRepository.findOne({
-    where: {
-      mobileNumber: loginDto.mobileNumber,
-    },
+  // A wrong try must be saved, so the error is returned from the transaction and thrown afterwards.
+  // The row stays locked, so many guesses sent at once are counted one by one.
+  const result = await this.merchantRepository.manager.transaction(async (manager) => {
+    const store = await manager
+      .createQueryBuilder(Merchant, 'm')
+      .addSelect(['m.pinHash', 'm.failedLoginAttempts', 'm.lockedUntil'])
+      .where('m.contactPhone = :phone AND m.pinHash IS NOT NULL', { phone: loginDto.mobileNumber })
+      .setLock('pessimistic_write')
+      .getOne();
+
+    if (!store) {
+      return new UnauthorizedException('Invalid mobile number or PIN');
+    }
+
+    const pinError = await this.checkPinWithLock(store, loginDto.pin, () => manager.save(store));
+    return pinError ?? manager.findOneOrFail(Merchant, { where: { merchantId: store.merchantId }, relations: { user: true } });
   });
 
-  // Check whether the user exists
-  if (!user) {
-    throw new UnauthorizedException(
-      'Invalid mobile number or PIN',
-    );
+  if (result instanceof UnauthorizedException) {
+    throw result;
   }
+
+  const merchant = result;
+  const user = merchant.user;
 
   // Check whether the linked User account is active
   if (user.accountStatus !== 'active') {
@@ -154,29 +175,12 @@ async merchantLogin(loginDto: LoginDto) {
     );
   }
 
-  // Verify the PIN (with FR-05 lockout)
-  await this.checkPinWithLock(user, loginDto.pin);
-
-  // Find the merchant linked to this user
-  const merchant = await this.merchantRepository.findOne({
-    where: {
-      user: {
-        userId: user.userId,
-      },
-    },
-  });
-
-  // Check whether merchant registration exists
-  if (!merchant) {
-    throw new UnauthorizedException(
-      'Merchant account not found',
-    );
-  }
-
   // Check merchant approval status
   if (merchant.status !== 'approved') {
     throw new UnauthorizedException(
-      `Merchant account is ${merchant.status}`,
+      (merchant.status === 'pending')
+        ? 'Your store is waiting for admin approval'
+        : `Your store is ${merchant.status}. Log in as a customer and open Become a Merchant to see why`,
     );
   }
 

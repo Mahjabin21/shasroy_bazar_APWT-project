@@ -13,7 +13,9 @@ import * as bcrypt from 'bcrypt';
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DataSource, EntityManager, LessThan, MoreThan, QueryFailedError } from 'typeorm';
 
+import { lockPhone } from '../common/phone-lock.js';
 import { MailService } from '../mail/mail.service.js';
+import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { ResendCodeDto, VerifyRegistrationDto } from './dto/verify-registration.dto.js';
@@ -176,6 +178,7 @@ export class RegistrationService {
       return new BadRequestException(`Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
     }
 
+    await lockPhone(manager, pending.mobileNumber);
     await this.checkNotRegistered(manager, pending.mobileNumber, pending.email);
 
     const user = await manager.save(
@@ -234,7 +237,8 @@ export class RegistrationService {
   }
 
   private async checkNotRegistered(manager: EntityManager, mobileNumber: string, email: string) {
-    if (await manager.existsBy(User, { mobileNumber })) {
+    // a store number is a separate login, so it cannot become a customer number
+    if ((await manager.existsBy(User, { mobileNumber })) || (await manager.existsBy(Merchant, { contactPhone: mobileNumber }))) {
       throw new ConflictException('Mobile number is already registered');
     }
     if (await manager.existsBy(User, { email })) {

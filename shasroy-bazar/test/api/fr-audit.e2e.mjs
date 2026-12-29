@@ -260,16 +260,18 @@ async function main() {
   await api('PATCH', `/administrator/ekyc/${E3}/status`, { token: A, body: { status: 'verified' } });
 
   // ================= FR-10..13 Merchant registration & approval =================
-  const mreg = (businessName, extra = {}) => ({ businessName, businessCategory: 'Restaurant', contactPerson: 'Owner', contactPhone: '01720000001', tradeLicenseRef: 'TL-001', ...extra });
+  const mreg = (businessName, extra = {}) => ({ businessName, businessCategory: 'Restaurant', contactPerson: 'Owner', contactPhone: '01820000001', pin: '654321', tradeLicenseRef: 'TL-001', ...extra });
   await T('FR-10', 'Merchant application missing fields -> 400', 'POST', '/merchants/register', { token: MU1, body: { businessName: 'X' } }, 400);
   await reg('01720000009', 'Throwaway Applicant');
   const MU9 = tok(await api('POST', '/auth/login', { body: { mobileNumber: '01720000009', pin: '1234' } }));
   await T('FR-10', 'Merchant application invalid phone -> 400', 'POST', '/merchants/register', { token: MU9, body: mreg('Bad Phone Ltd', { contactPhone: 'abc' }) }, 400);
+  await T('FR-10', 'Customer number as store number -> 400', 'POST', '/merchants/register', { token: MU1, body: mreg('Same Number', { contactPhone: '01720000001' }) }, 400);
+  await T('FR-10', 'Merchant PIN of 4 digits -> 400', 'POST', '/merchants/register', { token: MU1, body: mreg('Short PIN', { pin: '1234' }) }, 400);
   await T('FR-10', 'Merchant 1 applies', 'POST', '/merchants/register', { token: MU1, body: mreg('Fresh Bakery') }, 201,
     async () => ok((await one(`SELECT status FROM merchants WHERE business_name='Fresh Bakery'`))?.status === 'pending', 'merchants.status=pending'));
   await T('FR-10', 'Duplicate merchant application -> 409', 'POST', '/merchants/register', { token: MU1, body: mreg('Fresh Bakery 2') }, 409);
-  await api('POST', '/merchants/register', { token: MU2, body: mreg('Mirpur Mart', { contactPhone: '01720000002', businessCategory: 'Supermarket' }) });
-  await api('POST', '/merchants/register', { token: MU3, body: mreg('Shady Shop', { contactPhone: '01720000003' }) });
+  await api('POST', '/merchants/register', { token: MU2, body: mreg('Mirpur Mart', { contactPhone: '01820000002', businessCategory: 'Supermarket' }) });
+  await api('POST', '/merchants/register', { token: MU3, body: mreg('Shady Shop', { contactPhone: '01820000003' }) });
   const M1 = (await one(`SELECT merchant_id id FROM merchants WHERE business_name='Fresh Bakery'`))?.id;
   const M2 = (await one(`SELECT merchant_id id FROM merchants WHERE business_name='Mirpur Mart'`))?.id;
   const M3 = (await one(`SELECT merchant_id id FROM merchants WHERE business_name='Shady Shop'`))?.id;
@@ -277,7 +279,7 @@ async function main() {
     async () => ok(await one(`SELECT 1 FROM merchant_document WHERE merchant_id=$1`, [M1]), 'merchant_document row'));
   await T('FR-11', 'Document with invalid URL -> 400', 'POST', '/merchants/documents', { token: MU1, body: { documentType: 'TRADE_LICENSE', documentUrl: 'not a url' } }, 400);
   await T('FR-11', 'Admin views merchant documents', 'GET', `/administrator/merchants/${M1}/documents`, { token: A }, 200, async (r) => ok(Array.isArray(r.body?.documents ?? r.body) && (r.body?.documents ?? r.body).length >= 1, 'documents listed'));
-  await T('FR-13', 'Pending merchant cannot log in as merchant -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000001', pin: '1234' } }, 401);
+  await T('FR-13', 'Pending merchant cannot log in as merchant -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '654321' } }, 401);
   await T('FR-12', 'Admin lists pending merchants', 'GET', '/administrator/merchants/pending', { token: A }, 200);
   await T('FR-12', 'Admin approves merchant 1', 'PATCH', `/administrator/merchants/${M1}/approve`, { token: A }, 200,
     async () => ok((await one(`SELECT status, reviewed_by_admin_id a FROM merchants WHERE merchant_id=$1`, [M1]))?.status === 'approved', 'status approved'));
@@ -288,10 +290,11 @@ async function main() {
     async () => ok((await one(`SELECT status, review_reason r FROM merchants WHERE merchant_id=$1`, [M3]))?.status === 'rejected', 'status rejected'));
   await T('FR-12', 'Unknown merchant -> 404', 'PATCH', '/administrator/merchants/99999/approve', { token: A }, 404);
   await D('FR-69', 'Merchant approval notification saved', async () => ok(await one(`SELECT 1 FROM notifications WHERE merchant_id=$1 OR user_id=(SELECT user_id FROM merchants WHERE merchant_id=$1)`, [M1]), 'notification row'));
-  const m1 = await T('FR-13', 'Approved merchant login', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000001', pin: '1234' } }, [200, 201]);
+  const m1 = await T('FR-13', 'Approved merchant login', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000001', pin: '654321' } }, [200, 201]);
+  await T('FR-13', 'Customer number does not open the store -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000001', pin: '1234' } }, 401);
   const M1T = tok(m1);
-  const M2T = tok(await api('POST', '/auth/merchant-login', { body: { mobileNumber: '01720000002', pin: '1234' } }));
-  await T('FR-13', 'Rejected merchant login -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01720000003', pin: '1234' } }, 401);
+  const M2T = tok(await api('POST', '/auth/merchant-login', { body: { mobileNumber: '01820000002', pin: '654321' } }));
+  await T('FR-13', 'Rejected merchant login -> 401', 'POST', '/auth/merchant-login', { body: { mobileNumber: '01820000003', pin: '654321' } }, 401);
   await T('FR-13', 'Customer token cannot create listing -> 403', 'POST', '/products', { token: U1, body: {} }, 403);
   await T('FR-43', 'Merchant sets pickup location & instructions', 'PATCH', '/merchants/pickup-info', { token: M1T, body: { pickupAddress: 'House 5, Road 7, Dhanmondi', pickupInstructions: 'Counter 2, show pickup code' } }, 200,
     async () => ok((await one(`SELECT pickup_address a FROM merchants WHERE merchant_id=$1`, [M1]))?.a === 'House 5, Road 7, Dhanmondi', 'pickup_address saved'));

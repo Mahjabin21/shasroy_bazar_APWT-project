@@ -1,16 +1,20 @@
 "use client"
 import { useEffect, useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
-import { MerchantDocument } from "@/lib/types"
+import Link from "next/link"
+import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { MerchantApplication, MerchantDocument } from "@/lib/types"
 import Message from "@/components/Message"
 import Icon from "@/components/Icon"
+import StatusBadge from "@/components/StatusBadge"
 
 export type FormData = {
     businessName: string,
     businessCategory: string,
     contactPerson: string,
     contactPhone: string,
+    pin: string,
+    confirmPin: string,
     tradeLicenseRef: string,
     pickupAddress: string,
     pickupInstructions: string,
@@ -22,6 +26,8 @@ export type ErrorData =
         businessCategory?: string,
         contactPerson?: string,
         contactPhone?: string,
+        pin?: string,
+        confirmPin?: string,
     }
 
 export type DocForm = {
@@ -32,7 +38,7 @@ export type DocForm = {
 
 export default function BecomeMerchantPage() {
 
-    let [applied, setApplied] = useState<boolean>(false)
+    let [application, setApplication] = useState<MerchantApplication | null>(null)
     let [documents, setDocuments] = useState<MerchantDocument[]>([])
     let [loaded, setLoaded] = useState<boolean>(false)
     let [reload, setReload] = useState<number>(0)
@@ -42,6 +48,8 @@ export default function BecomeMerchantPage() {
         businessCategory: "",
         contactPerson: "",
         contactPhone: "",
+        pin: "",
+        confirmPin: "",
         tradeLicenseRef: "",
         pickupAddress: "",
         pickupInstructions: "",
@@ -53,21 +61,21 @@ export default function BecomeMerchantPage() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
             try {
-                const res = await axios.get<{ documents: MerchantDocument[] }>(API_URL + "/merchants/documents", authHeader())
-                setApplied(true)
-                setDocuments(res.data.documents)
+                const res = await axios.get<{ application: MerchantApplication | null }>(API_URL + "/merchants/application", authHeader())
+                setApplication(res.data.application)
+
+                if (res.data.application) {
+                    const docs = await axios.get<{ documents: MerchantDocument[] }>(API_URL + "/merchants/documents", authHeader())
+                    setDocuments(docs.data.documents)
+                }
             }
             catch (err) {
-                if (isNotFound(err)) {
-                    setApplied(false)
-                }
-                else {
-                    setError(getErrorMessage(err))
-                }
+                setError(getErrorMessage(err))
             }
             finally {
                 setLoaded(true)
@@ -76,6 +84,21 @@ export default function BecomeMerchantPage() {
 
         loadData()
     }, [reload])
+
+    // the store number and merchant PIN, used by both forms below
+    function checkStoreLogin(errorObj: ErrorData) {
+        if (!/^01\d{9}$/.test(formData.contactPhone)) {
+            errorObj.contactPhone = "Enter an 11-digit Bangladeshi number starting with 01"
+        }
+
+        if (!/^\d{6}$/.test(formData.pin)) {
+            errorObj.pin = "Merchant PIN must be 6 digits"
+        }
+
+        if (formData.confirmPin != formData.pin) {
+            errorObj.confirmPin = "The two PINs are not the same"
+        }
+    }
 
     const Validate = () => {
 
@@ -93,9 +116,7 @@ export default function BecomeMerchantPage() {
             errorObj.contactPerson = "Contact person is required"
         }
 
-        if (!/^01\d{9}$/.test(formData.contactPhone)) {
-            errorObj.contactPhone = "Enter an 11-digit Bangladeshi number starting with 01"
-        }
+        checkStoreLogin(errorObj)
 
         setErrorData(errorObj)
 
@@ -112,10 +133,13 @@ export default function BecomeMerchantPage() {
             businessCategory: formData.businessCategory.trim(),
             contactPerson: formData.contactPerson.trim(),
             contactPhone: formData.contactPhone,
+            pin: formData.pin,
         }
         if (formData.tradeLicenseRef.trim()) body.tradeLicenseRef = formData.tradeLicenseRef.trim()
         if (formData.pickupAddress.trim()) body.pickupAddress = formData.pickupAddress.trim()
         if (formData.pickupInstructions.trim()) body.pickupInstructions = formData.pickupInstructions.trim()
+
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/merchants/register", body, authHeader())
@@ -124,6 +148,37 @@ export default function BecomeMerchantPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
+        }
+    }
+
+    // stores from before the separate merchant login choose their number and PIN here
+    async function saveStoreLogin() {
+        setSuccess("")
+        setError("")
+
+        const errorObj: ErrorData = {}
+        checkStoreLogin(errorObj)
+        setErrorData(errorObj)
+
+        if (Object.keys(errorObj).length > 0) {
+            return
+        }
+
+        setSending(true)
+
+        try {
+            await axios.post(API_URL + "/merchants/store-login", { contactPhone: formData.contactPhone, pin: formData.pin }, authHeader())
+            setSuccess("Saved. Use this number and PIN for Merchant login.")
+            setReload(reload + 1)
+        }
+        catch (err) {
+            setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -151,7 +206,40 @@ export default function BecomeMerchantPage() {
 
     // 0 = business information, 1 = documents, 2 = admin review
     const steps = ["Business information", "Documents", "Admin review"]
-    const current = (!applied) ? 0 : (documents.length == 0) ? 1 : 2
+    const status = application?.status ?? ""
+    const current = (!application) ? 0 : (status == "pending" && documents.length == 0) ? 1 : 2
+
+
+    // the store number and merchant PIN fields, used by both forms below
+    const storeLoginFields = (
+        <>
+            <div>
+                <label className="label" htmlFor="contactPhone">Store mobile number</label>
+                <input className="input w-full" type="text" id="contactPhone" placeholder="01XXXXXXXXX" value={formData.contactPhone} onChange={(e) => {
+                    setFormData({ ...formData, contactPhone: e.target.value })
+                }}></input>
+                <span className="text-[13px] text-muted">Not your customer number. You use it for Merchant login, and customers see it on their orders.</span>
+                <span className="error-text">{errorData.contactPhone}</span>
+            </div>
+
+            <div>
+                <label className="label" htmlFor="pin">Merchant PIN</label>
+                <input className="input w-full" type="password" id="pin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
+                    setFormData({ ...formData, pin: e.target.value })
+                }}></input>
+                <span className="text-[13px] text-muted">Different from your customer PIN.</span>
+                <span className="error-text">{errorData.pin}</span>
+            </div>
+
+            <div>
+                <label className="label" htmlFor="confirmPin">Merchant PIN again</label>
+                <input className="input w-full" type="password" id="confirmPin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.confirmPin} onChange={(e) => {
+                    setFormData({ ...formData, confirmPin: e.target.value })
+                }}></input>
+                <span className="error-text">{errorData.confirmPin}</span>
+            </div>
+        </>
+    )
 
 
     return (
@@ -182,12 +270,49 @@ export default function BecomeMerchantPage() {
                 <Message success={success} error={error} />
 
                 {
-                    (!loaded) ? (<p>Loading...</p>) : (applied) ? (
+                    (!loaded) ? (<p>Loading...</p>) : (application) ? (
                         <>
-                            <p className="bg-gold-tint border border-gold-line text-gold-text font-medium rounded-xl p-4 mb-5">
-                                Your merchant application has been submitted. After an administrator approves it, use <b>Merchant login</b> with
-                                your same mobile number and PIN.
-                            </p>
+                            <div className="bg-gold-tint border border-gold-line rounded-xl p-4 mb-5">
+                                <div className="flex flex-wrap items-center gap-3 mb-1">
+                                    <p className="font-semibold">{application.businessName}</p>
+                                    <StatusBadge status={status} />
+                                </div>
+                                {
+                                    (status == "pending") ? (
+                                        <p>An administrator is checking your application. After the approval, use <b>Merchant login</b> with your store number and merchant PIN.</p>
+                                    ) : (status == "approved") ? (
+                                        <p>Your store is approved. {(application.hasStoreLogin) ? "Open it with your merchant PIN." : "Choose its number and PIN below to open it."}</p>
+                                    ) : (
+                                        <p>
+                                            Your store cannot be opened now. {(application.reviewReason) ? "Reason: " + application.reviewReason + ". " : ""}
+                                            <Link href="/complaints" className="link">Contact support</Link>
+                                        </p>
+                                    )
+                                }
+                                {
+                                    (status == "approved" && application.hasStoreLogin) ? (
+                                        <Link href="/login?as=merchant" className="btn btn-primary mt-3">Switch to my store</Link>
+                                    ) : (<></>)
+                                }
+                            </div>
+
+                            {
+                                (!application.hasStoreLogin) ? (
+                                    <form className="border border-line rounded-xl p-5 mb-5" onSubmit={(e) => {
+                                        e.preventDefault()
+
+                                        if (!sending) {
+                                            saveStoreLogin()
+                                        }
+
+                                    }}>
+                                        <h3 className="card-title">Set up your store login</h3>
+                                        <p className="text-muted mb-4">Your store now has its own number and PIN. You can choose them once.</p>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">{storeLoginFields}</div>
+                                        <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Saving..." : "Save store login"}></input>
+                                    </form>
+                                ) : (<></>)
+                            }
 
                             <h3 className="card-title mb-3">Business documents ({documents.length})</h3>
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
@@ -220,7 +345,7 @@ export default function BecomeMerchantPage() {
                         <form onSubmit={(e) => {
                             e.preventDefault()
 
-                            if (Validate()) {
+                            if (!sending && Validate()) {
                                 sendData()
                             }
 
@@ -257,13 +382,7 @@ export default function BecomeMerchantPage() {
                                     <span className="error-text">{errorData.contactPerson}</span>
                                 </div>
 
-                                <div>
-                                    <label className="label">Mobile number</label>
-                                    <input className="input w-full" type="text" placeholder="01XXXXXXXXX" value={formData.contactPhone} onChange={(e) => {
-                                        setFormData({ ...formData, contactPhone: e.target.value })
-                                    }}></input>
-                                    <span className="error-text">{errorData.contactPhone}</span>
-                                </div>
+                                {storeLoginFields}
 
                                 <div>
                                     <label className="label">Pickup instructions (optional)</label>
@@ -281,7 +400,7 @@ export default function BecomeMerchantPage() {
                             </div>
 
                             <div className="flex justify-end mt-6">
-                                <input className="btn btn-primary" type="submit" value="Continue to documents"></input>
+                                <input className="btn btn-primary" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Continue to documents"}></input>
                             </div>
                         </form>
                     )
