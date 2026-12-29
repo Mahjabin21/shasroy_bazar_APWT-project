@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { NEW_PIN } from '../../common/pin-rules.js';
 import { Equals, IsBoolean, IsDateString, IsEmail, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 
 export class RegisterDto {
@@ -29,8 +30,8 @@ export class RegisterDto {
   dateOfBirth: string;
 
   @IsString()
-  @Matches(/^\d{4,6}$/, {
-    message: 'PIN must contain 4 to 6 digits',
+  @Matches(NEW_PIN, {
+    message: 'PIN must be 6 digits',
   })
   pin: string;
 

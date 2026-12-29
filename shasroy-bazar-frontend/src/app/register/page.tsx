@@ -4,6 +4,7 @@ import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
 import { API_URL, getErrorMessage } from "@/lib/api"
+import { checkNewPin, pinHint } from "@/lib/pinRules"
 import Message from "@/components/Message"
 import BrandPanel from "@/components/BrandPanel"
 import VerifyEmail, { type CodeSentData } from "./VerifyEmail"
@@ -86,8 +87,9 @@ export default function RegisterPage() {
             }
         }
 
-        if (!/^\d{4,6}$/.test(formData.pin)) {
-            errorObj.pin = "PIN must be 4 to 6 digits"
+        const pinError = checkNewPin(formData.pin, [formData.mobileNumber], formData.dateOfBirth)
+        if (pinError) {
+            errorObj.pin = pinError
         }
 
         if (formData.confirmPin != formData.pin) {
@@ -193,15 +195,16 @@ export default function RegisterPage() {
 
                             <div>
                                 <label className="label" htmlFor="pin">PIN</label>
-                                <input className="input w-full" type="password" id="pin" placeholder="4 to 6 digits" value={formData.pin} onChange={(e) => {
+                                <input className="input w-full" type="password" id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                     setFormData({ ...formData, pin: e.target.value })
                                 }}></input>
+                                <span className="text-[13px] text-muted">{pinHint}</span>
                                 <span className="error-text">{errorData.pin}</span>
                             </div>
 
                             <div>
                                 <label className="label" htmlFor="confirmPin">Confirm PIN</label>
-                                <input className="input w-full" type="password" id="confirmPin" placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
+                                <input className="input w-full" type="password" id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
                                     setFormData({ ...formData, confirmPin: e.target.value })
                                 }}></input>
                                 <span className="error-text">{errorData.confirmPin}</span>

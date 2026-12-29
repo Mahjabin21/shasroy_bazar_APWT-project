@@ -52,7 +52,7 @@ VALUES ('System Admin', 'admin@shasroy.com', '<hash from above>', 'super', 'acti
 2. **Customer** registers → logs in → submits eKYC → selects a zone.
 3. A second user opens **Become a merchant** and applies; uploads a document link.
 4. **Admin** verifies the eKYC, approves the merchant and assigns it a zone (Merchants → click the store).
-5. **Merchant** logs in (Merchant login link, same mobile + PIN) → sets pickup info → adds products.
+5. **Merchant** logs in (Merchant login link, with the store number and the 6-digit merchant PIN chosen when applying) → sets pickup info → adds products.
 6. **Admin** approves the products (Product moderation).
 7. **Customer** browses, adds to cart, goes to checkout, places the order, pays (simulated), and gets a 6-digit pickup code.
 8. **Merchant** marks the order Preparing → Ready for Pickup → enters the customer's code to hand over.

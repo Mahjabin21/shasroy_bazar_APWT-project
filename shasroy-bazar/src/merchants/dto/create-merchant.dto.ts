@@ -4,10 +4,11 @@ import {
   IsString,
   IsOptional,
   MaxLength,
-  Matches,
 } from 'class-validator';
+import { StoreLoginDto } from './store-login.dto.js';
 
-export class CreateMerchantDto {
+// The store number and merchant PIN come from StoreLoginDto
+export class CreateMerchantDto extends StoreLoginDto {
 
   @IsString()
   @IsNotEmpty()
@@ -23,15 +24,6 @@ export class CreateMerchantDto {
   @IsNotEmpty()
   @MaxLength(100)
   contactPerson: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(15)
-  // FR-10: contact phone must be a valid Bangladeshi mobile number
-  @Matches(/^01\d{9}$/, {
-    message: 'Contact phone must be a valid Bangladeshi mobile number',
-  })
-  contactPhone: string;
 
   @IsOptional()
   @IsString()

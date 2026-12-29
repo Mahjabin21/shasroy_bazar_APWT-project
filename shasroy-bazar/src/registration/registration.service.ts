@@ -10,10 +10,14 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as bcrypt from 'bcrypt';
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, LessThan, MoreThan, QueryFailedError } from 'typeorm';
 
+import { hashCode, isSameHash, newCode } from '../common/one-time-code.js';
+import { lockPhone } from '../common/phone-lock.js';
+import { easyPinError, isEasyPin } from '../common/pin-rules.js';
 import { MailService } from '../mail/mail.service.js';
+import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { ResendCodeDto, VerifyRegistrationDto } from './dto/verify-registration.dto.js';
@@ -58,6 +62,9 @@ export class RegistrationService {
   // Step 1: check the form, keep it aside and email a code. No account exists yet.
   async start(dto: RegisterDto) {
     this.checkAge(dto.dateOfBirth);
+    if (isEasyPin(dto.pin, { numbers: [dto.mobileNumber], dateOfBirth: dto.dateOfBirth })) {
+      throw easyPinError();
+    }
     await this.checkNotRegistered(this.dataSource.manager, dto.mobileNumber, dto.email);
 
     const pinHash = await bcrypt.hash(dto.pin, 10);
@@ -176,6 +183,7 @@ export class RegistrationService {
       return new BadRequestException(`Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
     }
 
+    await lockPhone(manager, pending.mobileNumber);
     await this.checkNotRegistered(manager, pending.mobileNumber, pending.email);
 
     const user = await manager.save(
@@ -234,7 +242,8 @@ export class RegistrationService {
   }
 
   private async checkNotRegistered(manager: EntityManager, mobileNumber: string, email: string) {
-    if (await manager.existsBy(User, { mobileNumber })) {
+    // a store number is a separate login, so it cannot become a customer number
+    if ((await manager.existsBy(User, { mobileNumber })) || (await manager.existsBy(Merchant, { contactPhone: mobileNumber }))) {
       throw new ConflictException('Mobile number is already registered');
     }
     if (await manager.existsBy(User, { email })) {
@@ -270,18 +279,15 @@ export class RegistrationService {
   }
 
   private newCode() {
-    return randomInt(0, 10 ** this.codeLength).toString().padStart(this.codeLength, '0');
+    return newCode(this.codeLength);
   }
 
-  // A 6-digit code is easy to guess from a plain hash, so the hash also needs the server's secret
   private hashCode(registrationId: string, code: string) {
-    return createHmac('sha256', this.secret).update(`${registrationId}:${code}`).digest('hex');
+    return hashCode(this.secret, registrationId, code);
   }
 
   private isSameCode(pending: PendingRegistration, code: string) {
-    const expected = Buffer.from(pending.codeHash ?? '', 'hex');
-    const given = Buffer.from(this.hashCode(pending.registrationId, code), 'hex');
-    return expected.length === given.length && timingSafeEqual(expected, given);
+    return isSameHash(pending.codeHash ?? '', this.hashCode(pending.registrationId, code));
   }
 
   // The applicant's name is left out on purpose: anyone could type a spam message into the name field
