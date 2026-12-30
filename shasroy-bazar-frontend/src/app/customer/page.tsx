@@ -9,6 +9,7 @@ import { Order, Product, ProductSearchResult } from "@/lib/types"
 import { addToCart } from "@/lib/cart"
 import { categoryArt } from "@/lib/foodArt"
 import { daysLeft } from "@/lib/dates"
+import { percentOff } from "@/lib/prices"
 import Hero from "@/components/Hero"
 import ProductImage from "@/components/ProductImage"
 import ProductCard from "@/components/ProductCard"
@@ -20,6 +21,7 @@ export default function CustomerDashboard() {
     let [zoneName, setZoneName] = useState<string>("loading...")
     let [orders, setOrders] = useState<Order[]>([])
     let [products, setProducts] = useState<Product[]>([])
+    let [expiringSoon, setExpiringSoon] = useState<Product[]>([])
 
     useEffect(() => {
         async function loadData() {
@@ -56,6 +58,15 @@ export default function CustomerDashboard() {
             catch {
                 setProducts([])
             }
+
+            // its own request, because the first products to expire may not be among the newest ones
+            try {
+                const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: { limit: 4, sortBy: "expiryDate", sortOrder: "ASC" } })
+                setExpiringSoon(res.data.items)
+            }
+            catch {
+                setExpiringSoon([])
+            }
         }
 
         loadData()
@@ -64,9 +75,7 @@ export default function CustomerDashboard() {
     const categories = Array.from(new Set(products.map((p) => p.category))).slice(0, 4)
 
     // biggest discount in the zone, for the yellow badge
-    const bestDiscount = Math.max(0, ...products.map((p) => Math.round((1 - Number(p.systemPrice) / Number(p.merchantOriginalPrice)) * 100)))
-
-    const expiringSoon = [...products].sort((a, b) => daysLeft(a.expiryDate) - daysLeft(b.expiryDate)).slice(0, 4)
+    const bestDiscount = Math.max(0, ...products.map(percentOff))
 
     // products the customer ordered before and that are still for sale
     const orderedIds = orders.flatMap((o) => o.items).map((item) => item.listing_id)
@@ -146,7 +155,7 @@ export default function CustomerDashboard() {
                                         <p className="font-bold mt-2 px-1">{p.productName}</p>
                                         <p className="flex items-center justify-between px-1 pb-1 mt-1">
                                             <span className="font-bold">৳{p.systemPrice}</span>
-                                            <span className="rounded-md border border-primary text-primary text-xs font-semibold px-2 py-0.5">{daysLeft(p.expiryDate)} days</span>
+                                            <span className="rounded-md border border-primary text-primary text-xs font-semibold px-2 py-0.5">{(daysLeft(p.expiryDate) == 1) ? "1 day" : daysLeft(p.expiryDate) + " days"}</span>
                                         </p>
                                     </Link>
                                 ))

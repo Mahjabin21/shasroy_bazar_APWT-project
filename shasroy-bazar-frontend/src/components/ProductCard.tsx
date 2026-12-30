@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Product } from "@/lib/types"
 import { addToCart } from "@/lib/cart"
+import { percentOff } from "@/lib/prices"
 import DaysLeft from "./DaysLeft"
 import ProductImage from "./ProductImage"
 
@@ -33,7 +34,7 @@ export default function ProductCard({ product, href }: ProductCardProps) {
 
             <div className="flex flex-wrap items-end justify-between gap-2 mt-auto pt-2">
                 <p className="leading-tight">
-                    <span className="block text-xs text-muted line-through">৳{product.merchantOriginalPrice}</span>
+                    {(percentOff(product) > 0) ? (<span className="block text-xs text-muted line-through">৳{product.merchantOriginalPrice}</span>) : (<></>)}
                     <span className="block text-base font-bold">৳{product.systemPrice}</span>
                 </p>
 

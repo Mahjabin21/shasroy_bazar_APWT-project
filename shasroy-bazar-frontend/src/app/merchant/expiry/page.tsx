@@ -22,7 +22,8 @@ export default function MerchantExpiryPage() {
         async function loadData() {
             try {
                 const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data)
+                // removed products are no longer for sale, so there is nothing left to do for them
+                setProducts(res.data.filter((p) => p.listingStatus != "REMOVED"))
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -71,7 +72,13 @@ export default function MerchantExpiryPage() {
                                         <td className="text-muted">{p.expiryDate}</td>
                                         <td className="font-semibold">Tk {p.systemPrice}</td>
                                         <td><DaysLeft expiryDate={p.expiryDate} /></td>
-                                        <td><Link href="/merchant/donations" className="btn btn-gold">Donate</Link></td>
+                                        <td>
+                                            {
+                                                (p.listingStatus == "ACTIVE" && p.moderationStatus == "APPROVED" && Number(p.quantityAvailable) > 0) ? (
+                                                    <Link href="/merchant/donations" className="btn btn-gold">Donate</Link>
+                                                ) : (<></>)
+                                            }
+                                        </td>
                                     </tr>
                                 ))
                             }

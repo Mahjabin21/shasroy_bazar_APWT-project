@@ -6,10 +6,12 @@ import {
   MaxLength,
   IsEnum,
 } from 'class-validator';
+import { Trim } from '../../common/trim.js';
 
 import { BundleStatus } from '../entities/product-bundle.entity.js';
 
 export class UpdateBundleDto {
+  @Trim()
   @IsOptional()
   @IsString()
   @IsNotEmpty()

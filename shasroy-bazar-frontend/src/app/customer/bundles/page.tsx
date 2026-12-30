@@ -9,6 +9,12 @@ import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
 
 
+// how many of this bundle the store can sell with its stock now
+function bundlesInStock(b: Bundle): number {
+    return Math.min(...(b.items ?? []).map((item) => Math.floor(Number(item.product.quantityAvailable) / Number(item.quantity))))
+}
+
+
 export default function CustomerBundlesPage() {
 
     let [bundles, setBundles] = useState<Bundle[]>([])
@@ -66,7 +72,7 @@ export default function CustomerBundlesPage() {
                                 }
                             </ul>
 
-                            <AddToCart type="bundle" id={b.bundleId} name={b.bundleName} price={Number(b.bundlePrice)} maxQuantity={10} />
+                            <AddToCart type="bundle" id={b.bundleId} name={b.bundleName} price={Number(b.bundlePrice)} maxQuantity={bundlesInStock(b)} />
                         </div>
                     ))
                 }

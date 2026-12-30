@@ -75,6 +75,8 @@ function ProductList({ q, category }: { q: string, category: string }) {
             }
             catch (err) {
                 setProducts([])
+                setTotal(0)
+                setTotalPages(0)
                 setError(getErrorMessage(err))
             }
             finally {
@@ -106,11 +108,11 @@ function ProductList({ q, category }: { q: string, category: string }) {
                     setFilters({ ...filters, expiryBefore: e.target.value })
                 }}></input>
 
-                <input className="input" type="number" min="0" placeholder="Min price" value={filters.minPrice} onChange={(e) => {
+                <input className="input" type="number" min="0" step="0.01" placeholder="Min price" value={filters.minPrice} onChange={(e) => {
                     setFilters({ ...filters, minPrice: e.target.value })
                 }}></input>
 
-                <input className="input" type="number" min="0" placeholder="Max price" value={filters.maxPrice} onChange={(e) => {
+                <input className="input" type="number" min="0" step="0.01" placeholder="Max price" value={filters.maxPrice} onChange={(e) => {
                     setFilters({ ...filters, maxPrice: e.target.value })
                 }}></input>
 

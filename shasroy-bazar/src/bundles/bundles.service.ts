@@ -61,6 +61,12 @@ export class BundlesService {
       .where('bundle.bundleStatus = :status', { status: BundleStatus.ACTIVE })
       .andWhere('merchant.status = :ms', { ms: 'approved' })
       .orderBy('bundle.createdAt', 'DESC')
+      // FR-09: every product in the bundle must be offered in this zone too
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM bundle_item bi JOIN listing_zone lz ON lz.listing_id = bi.listing_id ' +
+          'WHERE bi.bundle_id = bundle.bundle_id GROUP BY bi.listing_id HAVING NOT bool_or(lz.zone_id = :zoneId))',
+        { zoneId },
+      )
       .getMany();
 
     const today = new Date().toISOString().slice(0, 10);
@@ -73,7 +79,9 @@ export class BundlesService {
             item.product.listingStatus === ProductListingStatus.ACTIVE &&
             item.product.moderationStatus === ProductModerationStatus.APPROVED &&
             String(item.product.expiryDate) >= today &&
-            Number(item.product.quantityAvailable) >= Number(item.quantity),
+            Number(item.product.quantityAvailable) >= Number(item.quantity) &&
+            // older bundles can hold half products, which an order refuses
+            Number.isInteger(Number(item.quantity)),
         ),
     );
 
@@ -81,6 +89,7 @@ export class BundlesService {
   }
 
   // Find a bundle and verify that it belongs to the merchant.
+  // Locked until the transaction ends: two item changes at once would save a wrong price.
   private async getMerchantBundle(
     manager: EntityManager,
     bundleId: number,
@@ -90,6 +99,7 @@ export class BundlesService {
       .getRepository(ProductBundle)
       .findOne({
         where: { bundleId },
+        lock: { mode: 'pessimistic_write' },
       });
 
     if (!bundle) {
@@ -132,6 +142,10 @@ export class BundlesService {
       }
 
       total += systemPrice * quantity;
+    }
+
+    if (total > 99999999.99) {
+      throw new BadRequestException('The bundle price is too high. Use a smaller quantity.');
     }
 
     return total.toFixed(2);

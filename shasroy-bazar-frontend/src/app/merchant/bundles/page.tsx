@@ -28,6 +28,7 @@ export default function MerchantBundlesPage() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -36,7 +37,8 @@ export default function MerchantBundlesPage() {
                 setBundles(res.data)
 
                 const prod = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(prod.data)
+                // only these can be added to a bundle
+                setProducts(prod.data.filter((p) => p.listingStatus == "ACTIVE"))
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -50,6 +52,7 @@ export default function MerchantBundlesPage() {
     async function run(action: () => Promise<unknown>, message: string) {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await action()
@@ -58,6 +61,9 @@ export default function MerchantBundlesPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -73,8 +79,9 @@ export default function MerchantBundlesPage() {
     function addItem(bundleId: number) {
         const form = itemForms[bundleId] ?? { listingId: 0, quantity: 1 }
 
-        if (form.listingId == 0 || form.quantity <= 0) {
-            setError("Choose a product and a quantity above 0")
+        if (form.listingId == 0 || !Number.isInteger(form.quantity) || form.quantity < 1) {
+            setSuccess("")
+            setError("Choose a product and a whole quantity of at least 1")
             return
         }
         run(() => axios.post(API_URL + "/bundles/" + bundleId + "/items", form, authHeader()), "Product added. The bundle price was recalculated.")
@@ -123,7 +130,7 @@ export default function MerchantBundlesPage() {
                                         (b.items ?? []).map((item) => (
                                             <div key={item.listingId} className="flex items-center gap-2 text-muted py-1">
                                                 <span>{item.product.productName} × {Number(item.quantity)} {item.product.unit}</span>
-                                                <button className="link-danger ml-auto text-[13px]" onClick={() => run(
+                                                <button className="link-danger ml-auto text-[13px]" disabled={sending} onClick={() => run(
                                                     () => axios.delete(API_URL + "/bundles/" + b.bundleId + "/items/" + item.listingId, authHeader()),
                                                     "Item removed."
                                                 )}>Remove</button>
@@ -142,21 +149,21 @@ export default function MerchantBundlesPage() {
                                                 ))
                                             }
                                         </select>
-                                        <input className="input w-18" type="number" min="0" step="0.01" aria-label="Quantity" value={itemForms[b.bundleId]?.quantity ?? 1} onChange={(e) => {
+                                        <input className="input w-18" type="number" min="1" step="1" aria-label="Quantity" value={itemForms[b.bundleId]?.quantity ?? 1} onChange={(e) => {
                                             setItemForm(b.bundleId, { listingId: itemForms[b.bundleId]?.listingId ?? 0, quantity: Number(e.target.value) })
                                         }}></input>
-                                        <button className="btn btn-mint" onClick={() => addItem(b.bundleId)}>Add</button>
+                                        <button className="btn btn-mint" disabled={sending} onClick={() => addItem(b.bundleId)}>Add</button>
                                     </div>
 
                                     <p className="text-2xl font-bold mt-auto pb-3">Tk {b.bundlePrice}</p>
 
                                     <div className="flex justify-between border-t border-line pt-3">
-                                        <button className="link" onClick={() => run(
+                                        <button className="link" disabled={sending} onClick={() => run(
                                             () => axios.patch(API_URL + "/bundles/" + b.bundleId, { bundleStatus: (b.bundleStatus == "ACTIVE") ? "INACTIVE" : "ACTIVE" }, authHeader()),
                                             "Bundle status changed."
                                         )}>{(b.bundleStatus == "ACTIVE") ? "Pause bundle" : "Activate bundle"}</button>
 
-                                        <button className="link-danger" onClick={() => {
+                                        <button className="link-danger" disabled={sending} onClick={() => {
                                             if (window.confirm("Delete " + b.bundleName + "?")) {
                                                 run(() => axios.delete(API_URL + "/bundles/" + b.bundleId, authHeader()), "Bundle deleted.")
                                             }
@@ -173,7 +180,7 @@ export default function MerchantBundlesPage() {
                     <label className="label">Bundle name</label>
                     <input className="input w-full" type="text" placeholder="New bundle name, e.g. Breakfast Pack" value={newName} onChange={(e) => setNewName(e.target.value)}></input>
                     <p className="rounded-xl bg-gold-tint border border-gold-line text-gold-text font-medium p-4 my-4">Create the bundle first, then add products to its card. The price is added up for you.</p>
-                    <button className="btn btn-primary w-full" onClick={createBundle}>Create bundle</button>
+                    <button className="btn btn-primary w-full" disabled={sending} onClick={createBundle}>Create bundle</button>
                 </div>
             </div>
         </div>
