@@ -40,13 +40,14 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 
 ## Orders: attacks we tried
 
-Each one has a test in `test/last-unit.e2e-spec.ts`.
+Each one has a test in `test/last-unit.e2e-spec.ts`. The purchase limit has its own file, `test/purchase-limit.e2e-spec.ts`.
 
 | Attack | Protection |
 | --- | --- |
 | 2 or 20 customers order the last unit at the same moment | The product row is locked, so the orders go one by one. One order, the others see "Insufficient stock" |
 | One customer sends the same order 10 times at once | The same lock: only as many orders as there is stock |
 | The last unit is ordered alone and inside a bundle | Bundles lock their products too. A refused order keeps nothing |
+| One customer sends many orders at once to buy more than the purchase limit, alone or inside bundles | The limit is checked and counted while the product is locked, in the same transaction as the order |
 | Orders with the same products in opposite order (they blocked each other, and most got a server error) | Bundles and products are always locked from the lowest id |
 | Cancel, late payment and the clean-up of unpaid orders at the same moment | The order row is locked, so the stock goes back only once |
 
