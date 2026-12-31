@@ -67,3 +67,20 @@ Result on 27 December 2026. Backend, PostgreSQL and the test itself shared 2 pro
 | 100 | 30.3 | 3239 ms | 3428 ms | 6106 ms | 0% |
 
 P95 means that 95 of 100 requests were at least this fast. The limit is about 30 per second, because hashing a PIN safely needs a lot of processor work. Login has the same limit. These numbers say nothing about a hosted server: test again there.
+
+### Orders for one popular product
+
+`test/load/orders.load.mjs` sends more orders than there is stock, and checks that the number sold is exactly the stock. It needs a seeded database with "test" in its name.
+
+Result on 28 December 2026. Backend, PostgreSQL and the test itself shared 4 processor cores. Half of the requests got an order (201), the other half "Insufficient stock" (400), as planned:
+
+| Customers at once | Requests | Requests per second | Average | P95 | P99 | Errors | Stock | Sold |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 20 | 70.1 | 14 ms | 22 ms | 27 ms | 0% | 10 | 10 |
+| 5 | 40 | 117.6 | 42 ms | 91 ms | 99 ms | 0% | 20 | 20 |
+| 10 | 80 | 145.4 | 68 ms | 266 ms | 435 ms | 0% | 40 | 40 |
+| 25 | 200 | 174.8 | 140 ms | 266 ms | 277 ms | 0% | 100 | 100 |
+| 50 | 400 | 205.8 | 237 ms | 399 ms | 457 ms | 0% | 200 | 200 |
+| 100 | 800 | 197.6 | 494 ms | 806 ms | 924 ms | 0% | 400 | 400 |
+
+Above 25 customers the speed stays near 200 per second: orders for the same product wait in one line, which is what keeps the stock right.
