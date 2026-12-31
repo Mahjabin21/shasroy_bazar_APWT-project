@@ -64,6 +64,17 @@ One person has two separate logins: the customer number and PIN, and the store n
 | Two people take one number at the same moment, as a customer or as a store | Requests for one number wait for each other, and store numbers are unique |
 | Use an open login after the store is suspended | The store status is checked on every request |
 
+## Handover: attacks we tried
+
+Each one has a test in `test/handover.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| A store tries every pickup code, to hand over an order without the customer | 5 tries for one order, then a 10 minute block. `/orders/007` counts as `/orders/7` |
+| Another store tries codes, and the answer tells which one is right | The owner of the order is checked before the code. Its tries do not block the real store |
+| The right code is sent 5 times at once, or together with "No Show" and "Cancel" | The order row is locked, so only the first one counts and the stock is right |
+| A store reads the code from its order list | The code is removed from every order the store can read |
+
 ## Forgotten PIN: attacks we tried
 
 Each one has a test in `test/pin-reset.e2e-spec.ts`.
