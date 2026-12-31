@@ -35,8 +35,9 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
             setCartCount(getCart().length)
 
             try {
-                const zone = await axios.get<{ selectedZone: { zoneName: string } | null }>(API_URL + "/users/selected-zone", authHeader())
-                setZoneName(zone.data.selectedZone?.zoneName ?? "Choose a zone")
+                const zone = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
+                const selected = zone.data.selectedZone
+                setZoneName((!selected) ? "Choose a zone" : (selected.zoneStatus == "active") ? selected.zoneName : selected.zoneName + " (closed)")
 
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)

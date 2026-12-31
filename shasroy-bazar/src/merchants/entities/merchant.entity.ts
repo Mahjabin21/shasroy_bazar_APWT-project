@@ -74,14 +74,24 @@ export class Merchant {
 
   @Column({ 
     name: 'trade_license_ref', 
+    type: 'varchar', 
     nullable: true 
 })
-  tradeLicenseRef: string;
+  tradeLicenseRef: string | null;
 
   @Column({ 
     default: 'pending' 
 })
   status: string;
+
+  // Reactivating must not approve a store that was rejected before it was deactivated
+  @Exclude({ toPlainOnly: true })
+  @Column({
+    name: 'status_before_deactivation',
+    type: 'varchar',
+    nullable: true,
+  })
+  statusBeforeDeactivation: string | null;
 
   @Column({ 
     name: 'review_reason', 
@@ -94,7 +104,7 @@ export class Merchant {
     type: 'timestamp', 
     nullable: true 
 })
-  reviewedAt: Date;
+  reviewedAt: Date | null;
 
   // FR-43: pickup location and collection instructions shown to customers
   @Column({
@@ -124,5 +134,5 @@ export class Merchant {
   @JoinColumn({ 
     name: 'reviewed_by_admin_id' 
 })
-  reviewedByAdmin: Relation<Administrator>;
+  reviewedByAdmin: Relation<Administrator> | null;
 }

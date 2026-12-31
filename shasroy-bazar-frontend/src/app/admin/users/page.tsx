@@ -1,11 +1,19 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import Pagination from "@/components/Pagination"
+import ConfirmModal from "@/components/ConfirmModal"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
+import useDebounce from "@/hooks/useDebounce"
+import usePages from "@/hooks/usePages"
 import StatCard from "@/components/StatCard"
 import Tabs from "@/components/Tabs"
 import Initials from "@/components/Initials"
@@ -32,91 +40,62 @@ export type LimitTracking = {
 
 export default function AdminUsersPage() {
 
-    let [users, setUsers] = useState<AdminUser[]>([])
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
     let [tab, setTab] = useState<string>("All")
     let [search, setSearch] = useState<string>("")
-    let [reload, setReload] = useState<number>(0)
 
     let [selected, setSelected] = useState<AdminUser | null>(null)
-    let [orders, setOrders] = useState<Order[]>([])
-    let [tracking, setTracking] = useState<LimitTracking[]>([])
+    let [blocking, setBlocking] = useState<AdminUser | null>(null)
 
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    const list = useFetch<{ users: AdminUser[] }>("/administrator/users")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<{ users: AdminUser[] }>(API_URL + "/administrator/users", authHeader())
-                setUsers(res.data.users)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
+    // loaded only after an account is opened with View
+    const orders = useFetch<Order[]>((selected) ? "/orders/user/" + selected.userId : null)
+    const tracking = useFetch<LimitTracking[]>((selected) ? "/purchase-limits/tracking/user/" + selected.userId : null)
 
-        loadData()
-    }, [reload])
+    async function suspend(u: AdminUser, reason: string) {
+        const ok = await send(() => axios.patch(API_URL + "/administrator/users/" + u.userId + "/suspend", { reason: reason }, authHeader()))
 
-    async function openUser(u: AdminUser) {
-        setSelected(u)
-
-        try {
-            const o = await axios.get<Order[]>(API_URL + "/orders/user/" + u.userId, authHeader())
-            setOrders(o.data)
-
-            const t = await axios.get<LimitTracking[]>(API_URL + "/purchase-limits/tracking/user/" + u.userId, authHeader())
-            setTracking(t.data)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-    }
-
-    async function suspend(u: AdminUser) {
-        const reason = window.prompt("Reason to block " + u.fullName + ":")
-
-        if (reason == null || reason.trim().length == 0) {
-            return
-        }
-
-        setSuccess("")
-        setError("")
-
-        try {
-            await axios.patch(API_URL + "/administrator/users/" + u.userId + "/suspend", { reason: reason.trim() }, authHeader())
-            setSuccess(u.fullName + " was blocked.")
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
+        if (ok) {
+            setBlocking(null)
+            showToast(u.fullName + " was blocked.")
+            list.reload()
         }
     }
 
     async function reactivate(u: AdminUser) {
-        setSuccess("")
-        setError("")
+        const ok = await send(() => axios.patch(API_URL + "/administrator/users/" + u.userId + "/reactivate", {}, authHeader()))
 
-        try {
-            await axios.patch(API_URL + "/administrator/users/" + u.userId + "/reactivate", {}, authHeader())
-            setSuccess(u.fullName + " was unblocked.")
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
+        if (ok) {
+            showToast(u.fullName + " was unblocked.")
+            list.reload()
         }
     }
 
-    const word = search.trim().toLowerCase()
+    const users = list.data?.users ?? []
+    const word = useDebounce(search, 250).trim().toLowerCase()
 
-    const shown = users
+    const found = users
         .filter((u) => (tab == "Active") ? u.accountStatus == "active" : (tab == "Blocked") ? u.accountStatus == "suspended" : (tab == "Pending eKYC") ? u.ekycStatus != "verified" : true)
         .filter((u) => (u.fullName + " " + u.mobileNumber + " #" + u.userId).toLowerCase().includes(word))
+
+    const { shown, page, totalPages, setPage } = usePages(found, 10)
 
 
     return (
         <div>
-            <Message success={success} error={error} />
+            <Message error={(blocking) ? "" : error} />
+
+            {
+                (blocking) ? (
+                    <ConfirmModal title={"Block " + blocking.fullName + "?"} text="This person cannot log in until you unblock the account. If they own a store, its products are hidden too."
+                        confirmText="Block" askReason sending={sending} error={error}
+                        onConfirm={(reason) => suspend(blocking, reason)}
+                        onClose={() => { setBlocking(null); clearError() }} />
+                ) : (<></>)
+            }
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
                 <StatCard label="Total accounts" value={users.length} />
@@ -136,9 +115,10 @@ export default function AdminUsersPage() {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <p className="font-semibold mb-1">Orders ({orders.length})</p>
+                                <p className="font-semibold mb-1">Orders ({orders.data?.length ?? 0})</p>
+                                <ListState loading={orders.loading} error={orders.error} count={orders.data?.length ?? 0} emptyText="No orders yet." onRetry={orders.reload} />
                                 {
-                                    orders.map((o) => (
+                                    orders.data?.map((o) => (
                                         <p key={o.order_id} className="flex justify-between border-b border-line py-2.5">
                                             <span>#{o.order_id} · Tk {o.total_amount}</span><StatusBadge status={o.order_status} />
                                         </p>
@@ -147,9 +127,9 @@ export default function AdminUsersPage() {
                             </div>
                             <div>
                                 <p className="font-semibold mb-1">Purchase limit usage</p>
-                                {(tracking.length == 0) ? (<p className="text-muted">No limited products bought.</p>) : (<></>)}
+                                <ListState loading={tracking.loading} error={tracking.error} count={tracking.data?.length ?? 0} emptyText="No limited products bought." onRetry={tracking.reload} />
                                 {
-                                    tracking.map((t) => (
+                                    tracking.data?.map((t) => (
                                         <p key={t.limit_id + "-" + t.listing_id} className="border-b border-line py-2.5">
                                             Listing #{t.listing_id}: {t.purchase_count} bought this {t.period_type} period (ends {new Date(t.period_end).toLocaleString()})
                                         </p>
@@ -165,7 +145,7 @@ export default function AdminUsersPage() {
                 <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                     <h2 className="text-xl font-bold mr-auto">All accounts</h2>
                     <Tabs options={["All", "Active", "Pending eKYC", "Blocked"]} value={tab} onChange={setTab} />
-                    <input className="input w-full sm:w-64" type="text" placeholder="Search name, phone or ID..." value={search} onChange={(e) => setSearch(e.target.value)}></input>
+                    <input className="input w-full sm:w-64" type="text" aria-label="Search accounts" placeholder="Search name, phone or ID..." value={search} onChange={(e) => setSearch(e.target.value)}></input>
                 </div>
                 <table className="table">
                     <thead>
@@ -187,12 +167,12 @@ export default function AdminUsersPage() {
                                     <td><StatusBadge status={(u.accountStatus == "suspended") ? "Blocked" : u.accountStatus} /></td>
                                     <td>
                                         <span className="flex gap-2">
-                                            <button className="btn btn-white" onClick={() => openUser(u)}>View</button>
+                                            <button className="btn btn-white" onClick={() => setSelected(u)}>View</button>
                                             {
                                                 (u.accountStatus == "active") ? (
-                                                    <button className="btn btn-danger" onClick={() => suspend(u)}>Block</button>
+                                                    <button className="btn btn-danger" onClick={() => { clearError(); setBlocking(u) }}>Block</button>
                                                 ) : (
-                                                    <button className="btn btn-mint" onClick={() => reactivate(u)}>Unblock</button>
+                                                    <button className="btn btn-mint" disabled={sending} onClick={() => reactivate(u)}>Unblock</button>
                                                 )
                                             }
                                         </span>
@@ -202,7 +182,11 @@ export default function AdminUsersPage() {
                         }
                     </tbody>
                 </table>
-                <p className="text-muted px-6 py-4">Showing {shown.length} of {users.length}</p>
+                <ListState loading={list.loading} error={list.error} count={found.length} emptyText="No accounts match. Try another name, phone number or ID." onRetry={list.reload} />
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                    <p className="text-muted">Showing {shown.length} of {found.length}</p>
+                    <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+                </div>
             </div>
         </div>
     )

@@ -118,6 +118,7 @@ export class AdminManagementService {
         `Cannot change merchant status from ${merchant.status} to ${newStatus}`,
       );
     }
+    merchant.statusBeforeDeactivation = newStatus === 'deactivated' ? merchant.status : null;
     merchant.status = newStatus;
     merchant.reviewReason = reason;
     merchant.reviewedAt = new Date();
@@ -145,7 +146,17 @@ export class AdminManagementService {
     );
   }
 
-  reactivateMerchant(merchantId: number) {
+  async reactivateMerchant(merchantId: number) {
+    // A rejected store was never approved, so it goes back to rejected and its owner can apply again
+    const merchant = await this.findMerchant(merchantId);
+    if (merchant.status === 'deactivated' && merchant.statusBeforeDeactivation === 'rejected') {
+      return this.setMerchantStatus(
+        merchantId,
+        ['deactivated'],
+        'rejected',
+        'Your application was rejected earlier. Correct it and send it again',
+      );
+    }
     return this.setMerchantStatus(
       merchantId,
       ['suspended', 'deactivated'],

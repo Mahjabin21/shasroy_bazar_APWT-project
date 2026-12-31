@@ -22,6 +22,7 @@ import {
 
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
+import { OPEN_STORE } from '../common/open-store.js';
 
 @Injectable()
 export class ProductsService {
@@ -223,9 +224,7 @@ export class ProductsService {
       .andWhere('product.moderationStatus = :moderationStatus', {
           moderationStatus: ProductModerationStatus.APPROVED,
       })
-      .andWhere('merchant.status = :merchantStatus', {
-        merchantStatus: 'approved',
-      })
+      .andWhere(OPEN_STORE)
       .andWhere('product.quantityAvailable > 0')
       .andWhere('product.expiryDate >= CURRENT_DATE');
 
@@ -369,7 +368,7 @@ export class ProductsService {
           .where('product.listingId = :listingId', { listingId })
           .andWhere('product.listingStatus = :status', { status: ProductListingStatus.ACTIVE })
           .andWhere('product.moderationStatus = :mod', { mod: ProductModerationStatus.APPROVED })
-          .andWhere('merchant.status = :ms', { ms: 'approved' })
+          .andWhere(OPEN_STORE)
           .andWhere('product.expiryDate >= CURRENT_DATE')
           .andWhere(
             '(NOT EXISTS (SELECT 1 FROM listing_zone lz WHERE lz.listing_id = product.listing_id) ' +

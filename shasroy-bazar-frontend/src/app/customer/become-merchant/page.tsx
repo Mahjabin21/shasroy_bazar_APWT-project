@@ -4,6 +4,7 @@ import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
+import useSend from "@/hooks/useSend"
 import { MerchantApplication, MerchantDocument } from "@/lib/types"
 import Message from "@/components/Message"
 import Icon from "@/components/Icon"
@@ -62,7 +63,8 @@ export default function BecomeMerchantPage() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
-    let [sending, setSending] = useState<boolean>(false)
+    let [correcting, setCorrecting] = useState<boolean>(false)
+    const { sending, error: sendError, send, clearError } = useSend()
 
     useEffect(() => {
         async function loadData() {
@@ -141,19 +143,33 @@ export default function BecomeMerchantPage() {
         if (formData.pickupAddress.trim()) body.pickupAddress = formData.pickupAddress.trim()
         if (formData.pickupInstructions.trim()) body.pickupInstructions = formData.pickupInstructions.trim()
 
-        setSending(true)
+        const ok = await send(() => axios.post(API_URL + "/merchants/register", body, authHeader()))
 
-        try {
-            await axios.post(API_URL + "/merchants/register", body, authHeader())
-            setSuccess("Application submitted. Now upload your business documents below.")
+        if (ok) {
+            setSuccess((correcting) ? "Application sent again. An administrator will check it." : "Application submitted. Now upload your business documents below.")
+            setCorrecting(false)
             setReload(reload + 1)
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
-        }
+    }
+
+    // a rejected application opens again with the old answers. Only the PIN is typed again
+    function correctApplication(old: MerchantApplication) {
+        setSuccess("")
+        setError("")
+        clearError()
+        setErrorData({})
+        setFormData({
+            businessName: old.businessName,
+            businessCategory: old.businessCategory,
+            contactPerson: old.contactPerson,
+            contactPhone: old.contactPhone,
+            pin: "",
+            confirmPin: "",
+            tradeLicenseRef: old.tradeLicenseRef ?? "",
+            pickupAddress: old.pickupAddress ?? "",
+            pickupInstructions: old.pickupInstructions ?? "",
+        })
+        setCorrecting(true)
     }
 
     // stores from before the separate merchant login choose their number and PIN here
@@ -169,18 +185,11 @@ export default function BecomeMerchantPage() {
             return
         }
 
-        setSending(true)
+        const ok = await send(() => axios.post(API_URL + "/merchants/store-login", { contactPhone: formData.contactPhone, pin: formData.pin }, authHeader()))
 
-        try {
-            await axios.post(API_URL + "/merchants/store-login", { contactPhone: formData.contactPhone, pin: formData.pin }, authHeader())
+        if (ok) {
             setSuccess("Saved. Use this number and PIN for Merchant login.")
             setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
         }
     }
 
@@ -194,14 +203,12 @@ export default function BecomeMerchantPage() {
         }
         setDocError("")
 
-        try {
-            await axios.post(API_URL + "/merchants/documents", docForm, authHeader())
+        const ok = await send(() => axios.post(API_URL + "/merchants/documents", docForm, authHeader()))
+
+        if (ok) {
             setSuccess("Document submitted.")
             setDocForm({ ...docForm, documentUrl: "" })
             setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
         }
     }
 
@@ -209,7 +216,7 @@ export default function BecomeMerchantPage() {
     // 0 = business information, 1 = documents, 2 = admin review
     const steps = ["Business information", "Documents", "Admin review"]
     const status = application?.status ?? ""
-    const current = (!application) ? 0 : (status == "pending" && documents.length == 0) ? 1 : 2
+    const current = (!application || correcting) ? 0 : (status == "pending" && documents.length == 0) ? 1 : 2
 
 
     // the store number and merchant PIN fields, used by both forms below
@@ -269,10 +276,10 @@ export default function BecomeMerchantPage() {
                     }
                 </div>
 
-                <Message success={success} error={error} />
+                <Message success={success} error={error || sendError} />
 
                 {
-                    (!loaded) ? (<p>Loading...</p>) : (application) ? (
+                    (!loaded) ? (<p>Loading...</p>) : (application && !correcting) ? (
                         <>
                             <div className="bg-gold-tint border border-gold-line rounded-xl p-4 mb-5">
                                 <div className="flex flex-wrap items-center gap-3 mb-1">
@@ -284,6 +291,8 @@ export default function BecomeMerchantPage() {
                                         <p>An administrator is checking your application. After the approval, use <b>Merchant login</b> with your store number and merchant PIN.</p>
                                     ) : (status == "approved") ? (
                                         <p>Your store is approved. {(application.hasStoreLogin) ? "Open it with your merchant PIN." : "Choose its number and PIN below to open it."}</p>
+                                    ) : (status == "rejected") ? (
+                                        <p>Your application was not accepted. {(application.reviewReason) ? "Reason: " + application.reviewReason + ". " : ""}Correct it and send it again.</p>
                                     ) : (
                                         <p>
                                             Your store cannot be opened now. {(application.reviewReason) ? "Reason: " + application.reviewReason + ". " : ""}
@@ -294,12 +303,14 @@ export default function BecomeMerchantPage() {
                                 {
                                     (status == "approved" && application.hasStoreLogin) ? (
                                         <Link href="/login?as=merchant" className="btn btn-primary mt-3">Switch to my store</Link>
+                                    ) : (status == "rejected") ? (
+                                        <button className="btn btn-primary mt-3" onClick={() => correctApplication(application)}>Correct and send again</button>
                                     ) : (<></>)
                                 }
                             </div>
 
                             {
-                                (!application.hasStoreLogin) ? (
+                                (!application.hasStoreLogin && status != "rejected") ? (
                                     <form className="border border-line rounded-xl p-5 mb-5" onSubmit={(e) => {
                                         e.preventDefault()
 
@@ -339,7 +350,7 @@ export default function BecomeMerchantPage() {
                                 <input className="input flex-1 min-w-52" type="text" placeholder="Document link (https://...)" value={docForm.documentUrl} onChange={(e) => {
                                     setDocForm({ ...docForm, documentUrl: e.target.value })
                                 }}></input>
-                                <button className="btn btn-primary" onClick={submitDocument}>Submit document</button>
+                                <button className="btn btn-primary" disabled={sending} onClick={submitDocument}>{(sending) ? "Sending..." : "Submit document"}</button>
                             </div>
                             <span className="error-text">{docError}</span>
                         </>
@@ -401,8 +412,9 @@ export default function BecomeMerchantPage() {
                                 </div>
                             </div>
 
-                            <div className="flex justify-end mt-6">
-                                <input className="btn btn-primary" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Continue to documents"}></input>
+                            <div className="flex justify-end gap-3 mt-6">
+                                {(correcting) ? (<button className="btn btn-white" type="button" disabled={sending} onClick={() => { setCorrecting(false); clearError() }}>Cancel</button>) : (<></>)}
+                                <input className="btn btn-primary" type="submit" disabled={sending} value={(sending) ? "Sending..." : (correcting) ? "Send again" : "Continue to documents"}></input>
                             </div>
                         </form>
                     )

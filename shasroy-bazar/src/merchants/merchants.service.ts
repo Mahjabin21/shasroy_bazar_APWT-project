@@ -42,24 +42,30 @@ export class MerchantsService {
     const savedMerchant = await this.merchantRepository.manager.transaction(async (manager) => {
       const user = await this.findUserForUpdate(manager, userId);
 
-      // Check whether this User already has a Merchant profile
-      if (await manager.existsBy(Merchant, { user: { userId } })) {
+      // One store for each person. Only a rejected application can be corrected and sent again
+      const old = await manager.findOneBy(Merchant, { user: { userId } });
+      if (old && old.status !== 'rejected') {
         throw new ConflictException('Merchant registration already exists');
       }
 
-      const pinHash = await this.checkStoreLogin(manager, user, createMerchantDto);
+      const pinHash = await this.checkStoreLogin(manager, user, createMerchantDto, old?.merchantId);
 
       return manager.save(
         manager.create(Merchant, {
+          ...(old ? { merchantId: old.merchantId } : {}),
           businessName: createMerchantDto.businessName,
           businessCategory: createMerchantDto.businessCategory,
           contactPerson: createMerchantDto.contactPerson,
           contactPhone: createMerchantDto.contactPhone,
           pinHash,
-          tradeLicenseRef: createMerchantDto.tradeLicenseRef,
+          tradeLicenseRef: createMerchantDto.tradeLicenseRef ?? null,
           pickupAddress: createMerchantDto.pickupAddress ?? null,
           pickupInstructions: createMerchantDto.pickupInstructions ?? null,
           status: 'pending',
+          // the old decision does not count for the new application
+          reviewReason: null,
+          reviewedAt: null,
+          reviewedByAdmin: null,
           user,
         }),
       );
@@ -90,7 +96,12 @@ export class MerchantsService {
     return {
       application: {
         businessName: merchant.businessName,
+        businessCategory: merchant.businessCategory,
+        contactPerson: merchant.contactPerson,
         contactPhone: merchant.contactPhone,
+        tradeLicenseRef: merchant.tradeLicenseRef,
+        pickupAddress: merchant.pickupAddress,
+        pickupInstructions: merchant.pickupInstructions,
         status: merchant.status,
         reviewReason: merchant.reviewReason,
         hasStoreLogin: await this.merchantRepository.existsBy({

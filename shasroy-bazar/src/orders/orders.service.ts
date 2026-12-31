@@ -44,6 +44,7 @@ import {
   restoreOrderStock,
   addItemNames,
 } from './order-helpers.js';
+import { openStore } from '../common/open-store.js';
 
 // FR-45: statuses a merchant may move an order to, by current status.
 // 'Confirmed' is only set by a verified payment; 'Picked Up' only by the
@@ -191,11 +192,12 @@ export class OrdersService {
             );
           }
 
-          // FR-13: products of non-approved (e.g. suspended) merchants cannot be sold
+          // FR-13: products of non-approved (e.g. suspended) merchants cannot be sold.
+          // A store whose owner's account is blocked is closed too
           const owner = await manager.getRepository(Merchant).findOne({
-            where: { merchantId: product.merchantId },
+            where: { merchantId: product.merchantId, ...openStore },
           });
-          if (!owner || owner.status !== 'approved') {
+          if (!owner) {
             throw new BadRequestException(
               `${product.productName} is not available`,
             );
