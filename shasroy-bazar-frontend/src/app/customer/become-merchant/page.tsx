@@ -1,11 +1,15 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
+import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
 import { MerchantApplication, MerchantDocument } from "@/lib/types"
+import { useToast } from "@/components/Toast"
+import ListState from "@/components/ListState"
+import SubmitButton from "@/components/SubmitButton"
 import Message from "@/components/Message"
 import Icon from "@/components/Icon"
 import StatusBadge from "@/components/StatusBadge"
@@ -40,10 +44,15 @@ export type DocForm = {
 
 export default function BecomeMerchantPage() {
 
-    let [application, setApplication] = useState<MerchantApplication | null>(null)
-    let [documents, setDocuments] = useState<MerchantDocument[]>([])
-    let [loaded, setLoaded] = useState<boolean>(false)
-    let [reload, setReload] = useState<number>(0)
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
+    const store = useFetch<{ application: MerchantApplication | null }>("/merchants/application")
+    const application = store.data?.application
+
+    // documents exist only after the application was sent
+    const files = useFetch<{ documents: MerchantDocument[] }>((application) ? "/merchants/documents" : null)
+    const documents = files.data?.documents ?? []
 
     let [formData, setFormData] = useState<FormData>({
         businessName: "",
@@ -61,32 +70,7 @@ export default function BecomeMerchantPage() {
     let [docForm, setDocForm] = useState<DocForm>({ documentType: "TRADE_LICENSE", documentUrl: "" })
     let [docError, setDocError] = useState<string>("")
 
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
     let [correcting, setCorrecting] = useState<boolean>(false)
-    const { sending, error: sendError, send, clearError } = useSend()
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<{ application: MerchantApplication | null }>(API_URL + "/merchants/application", authHeader())
-                setApplication(res.data.application)
-
-                if (res.data.application) {
-                    const docs = await axios.get<{ documents: MerchantDocument[] }>(API_URL + "/merchants/documents", authHeader())
-                    setDocuments(docs.data.documents)
-                }
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-            finally {
-                setLoaded(true)
-            }
-        }
-
-        loadData()
-    }, [reload])
 
     // the store number and merchant PIN, used by both forms below
     function checkStoreLogin(errorObj: ErrorData) {
@@ -128,9 +112,6 @@ export default function BecomeMerchantPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-
         // optional fields are only sent when filled in
         const body: Record<string, string> = {
             businessName: formData.businessName.trim(),
@@ -146,16 +127,16 @@ export default function BecomeMerchantPage() {
         const ok = await send(() => axios.post(API_URL + "/merchants/register", body, authHeader()))
 
         if (ok) {
-            setSuccess((correcting) ? "Application sent again. An administrator will check it." : "Application submitted. Now upload your business documents below.")
+            showToast((correcting) ? "Application sent again. An administrator will check it." : "Application submitted. Now upload your business documents below.")
             setCorrecting(false)
-            setReload(reload + 1)
+            // Next.js keeps a visited page in memory, so the PIN is cleared
+            setFormData({ ...formData, pin: "", confirmPin: "" })
+            store.reload()
         }
     }
 
     // a rejected application opens again with the old answers. Only the PIN is typed again
     function correctApplication(old: MerchantApplication) {
-        setSuccess("")
-        setError("")
         clearError()
         setErrorData({})
         setFormData({
@@ -174,9 +155,6 @@ export default function BecomeMerchantPage() {
 
     // stores from before the separate merchant login choose their number and PIN here
     async function saveStoreLogin() {
-        setSuccess("")
-        setError("")
-
         const errorObj: ErrorData = {}
         checkStoreLogin(errorObj)
         setErrorData(errorObj)
@@ -188,15 +166,13 @@ export default function BecomeMerchantPage() {
         const ok = await send(() => axios.post(API_URL + "/merchants/store-login", { contactPhone: formData.contactPhone, pin: formData.pin }, authHeader()))
 
         if (ok) {
-            setSuccess("Saved. Use this number and PIN for Merchant login.")
-            setReload(reload + 1)
+            showToast("Saved. Use this number and PIN for Merchant login.")
+            setFormData({ ...formData, pin: "", confirmPin: "" })
+            store.reload()
         }
     }
 
     async function submitDocument() {
-        setSuccess("")
-        setError("")
-
         if (!docForm.documentUrl.startsWith("http://") && !docForm.documentUrl.startsWith("https://")) {
             setDocError("Enter a link starting with http:// or https://")
             return
@@ -206,9 +182,9 @@ export default function BecomeMerchantPage() {
         const ok = await send(() => axios.post(API_URL + "/merchants/documents", docForm, authHeader()))
 
         if (ok) {
-            setSuccess("Document submitted.")
+            showToast("Document submitted.")
             setDocForm({ ...docForm, documentUrl: "" })
-            setReload(reload + 1)
+            files.reload()
         }
     }
 
@@ -216,7 +192,7 @@ export default function BecomeMerchantPage() {
     // 0 = business information, 1 = documents, 2 = admin review
     const steps = ["Business information", "Documents", "Admin review"]
     const status = application?.status ?? ""
-    const current = (!application || correcting) ? 0 : (status == "pending" && documents.length == 0) ? 1 : 2
+    const current = (!application || correcting) ? 0 : (status == "pending" && files.data?.documents.length == 0) ? 1 : 2
 
 
     // the store number and merchant PIN fields, used by both forms below
@@ -276,10 +252,12 @@ export default function BecomeMerchantPage() {
                     }
                 </div>
 
-                <Message success={success} error={error || sendError} />
+                <Message error={error} />
 
                 {
-                    (!loaded) ? (<p>Loading...</p>) : (application && !correcting) ? (
+                    (!store.data) ? (
+                        <ListState loading={store.loading} error={store.error} count={0} emptyText="" onRetry={store.reload} />
+                    ) : (application && !correcting) ? (
                         <>
                             <div className="bg-gold-tint border border-gold-line rounded-xl p-4 mb-5">
                                 <div className="flex flex-wrap items-center gap-3 mb-1">
@@ -314,20 +292,19 @@ export default function BecomeMerchantPage() {
                                     <form className="border border-line rounded-xl p-5 mb-5" onSubmit={(e) => {
                                         e.preventDefault()
 
-                                        if (!sending) {
-                                            saveStoreLogin()
-                                        }
+                                        saveStoreLogin()
 
                                     }}>
                                         <h3 className="card-title">Set up your store login</h3>
                                         <p className="text-muted mb-4">Your store now has its own number and PIN. You can choose them once.</p>
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">{storeLoginFields}</div>
-                                        <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Saving..." : "Save store login"}></input>
+                                        <SubmitButton className="btn btn-primary mt-4" text="Save store login" sending={sending} />
                                     </form>
                                 ) : (<></>)
                             }
 
                             <h3 className="card-title mb-3">Business documents ({documents.length})</h3>
+                            <ListState loading={files.loading} error={files.error} count={documents.length} emptyText="No documents yet. Add your trade licence below." onRetry={files.reload} />
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
                                 {
                                     documents.map((d) => (
@@ -340,25 +317,28 @@ export default function BecomeMerchantPage() {
                                 }
                             </div>
 
-                            <div className="flex flex-wrap gap-3 items-start">
-                                <select className="input" value={docForm.documentType} onChange={(e) => setDocForm({ ...docForm, documentType: e.target.value })}>
+                            <form className="flex flex-wrap gap-3 items-start" onSubmit={(e) => {
+                                e.preventDefault()
+                                submitDocument()
+                            }}>
+                                <select className="input" aria-label="Document type" value={docForm.documentType} onChange={(e) => setDocForm({ ...docForm, documentType: e.target.value })}>
                                     <option value="TRADE_LICENSE">Trade licence</option>
                                     <option value="TIN_CERTIFICATE">TIN certificate</option>
                                     <option value="SHOP_PHOTO">Shop photo</option>
                                     <option value="OTHER">Other</option>
                                 </select>
-                                <input className="input flex-1 min-w-52" type="text" placeholder="Document link (https://...)" value={docForm.documentUrl} onChange={(e) => {
+                                <input className="input flex-1 min-w-52" type="text" aria-label="Document link" placeholder="Document link (https://...)" value={docForm.documentUrl} onChange={(e) => {
                                     setDocForm({ ...docForm, documentUrl: e.target.value })
                                 }}></input>
-                                <button className="btn btn-primary" disabled={sending} onClick={submitDocument}>{(sending) ? "Sending..." : "Submit document"}</button>
-                            </div>
+                                <SubmitButton text="Submit document" sending={sending} sendingText="Sending..." />
+                            </form>
                             <span className="error-text">{docError}</span>
                         </>
                     ) : (
                         <form onSubmit={(e) => {
                             e.preventDefault()
 
-                            if (!sending && Validate()) {
+                            if (Validate()) {
                                 sendData()
                             }
 
@@ -414,7 +394,7 @@ export default function BecomeMerchantPage() {
 
                             <div className="flex justify-end gap-3 mt-6">
                                 {(correcting) ? (<button className="btn btn-white" type="button" disabled={sending} onClick={() => { setCorrecting(false); clearError() }}>Cancel</button>) : (<></>)}
-                                <input className="btn btn-primary" type="submit" disabled={sending} value={(sending) ? "Sending..." : (correcting) ? "Send again" : "Continue to documents"}></input>
+                                <SubmitButton text={(correcting) ? "Send again" : "Continue to documents"} sending={sending} sendingText="Sending..." />
                             </div>
                         </form>
                     )
