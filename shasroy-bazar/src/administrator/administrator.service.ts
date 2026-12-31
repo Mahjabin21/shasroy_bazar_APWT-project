@@ -369,6 +369,7 @@ export class AdministratorService {
       'PRODUCT_APPROVED',
       'Product approved',
       `Your product listing "${updatedProduct.productName}" has been approved.`,
+      updatedProduct.listingId,
     );
 
     return {
@@ -416,6 +417,7 @@ export class AdministratorService {
       'PRODUCT_REJECTED',
       'Product rejected',
       `Your product listing "${updatedProduct.productName}" was rejected. Reason: ${updatedProduct.reviewReason ?? 'Not provided'}.`,
+      updatedProduct.listingId,
     );
 
     return {

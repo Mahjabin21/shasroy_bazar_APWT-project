@@ -85,7 +85,7 @@ export default function AdminEkycPage() {
                     {(applications.length == 0) ? (<p className="text-muted">Nothing to review.</p>) : (<></>)}
                     {
                         applications.map((a) => (
-                            <button key={a.ekycId} onClick={() => openApplication(a.ekycId)}
+                            <button key={a.ekycId} data-item={a.ekycId} data-item-open={a.ekycId} onClick={() => openApplication(a.ekycId)}
                                 className={(a.ekycId == selected?.ekycId)
                                     ? "w-full text-left rounded-xl border border-mint-line bg-mint p-3.5 cursor-pointer"
                                     : "w-full text-left rounded-xl border border-transparent p-3.5 hover:bg-mint-soft cursor-pointer"}>

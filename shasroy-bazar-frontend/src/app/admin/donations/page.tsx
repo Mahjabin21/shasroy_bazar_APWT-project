@@ -82,7 +82,7 @@ export default function AdminDonationsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {
                     donations.map((d) => (
-                        <div key={d.donation_id} className="card p-5">
+                        <div key={d.donation_id} data-item={d.donation_id} className="card p-5">
                             <div className="flex justify-between items-center">
                                 <p className="font-bold">#{d.donation_id} · {d.listing.productName}</p>
                                 <StatusBadge status={d.donation_status} />

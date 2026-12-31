@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
@@ -29,6 +30,9 @@ const groups: { label: string, statuses: string[] }[] = [
 
 
 export default function MerchantOrdersPage() {
+
+    // the order that a notification asks for; it can be behind another tile
+    const itemId = Number(useSearchParams().get("item"))
 
     let [orders, setOrders] = useState<Order[]>([])
     let [group, setGroup] = useState<string>("Confirmed")
@@ -93,12 +97,22 @@ export default function MerchantOrdersPage() {
 
     const statuses = groups.find((g) => g.label == group)?.statuses ?? []
     const shown = orders.filter((o) => statuses.includes(o.order_status))
+    const asked = orders.find((o) => o.order_id == itemId)
     const selected = shown.find((o) => o.order_id == selectedId) ?? shown[0]
 
 
     return (
         <div>
             <Message success={success} error={error} />
+
+            {
+                (asked) ? (
+                    <button hidden data-item-open={asked.order_id} onClick={() => {
+                        setGroup(groups.find((g) => g.statuses.includes(asked.order_status))?.label ?? group)
+                        setSelectedId(asked.order_id)
+                    }}>Open order</button>
+                ) : (<></>)
+            }
 
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
                 {
@@ -124,7 +138,7 @@ export default function MerchantOrdersPage() {
                         <tbody>
                             {
                                 shown.map((o) => (
-                                    <tr key={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => setSelectedId(o.order_id)}>
+                                    <tr key={o.order_id} data-item={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => setSelectedId(o.order_id)}>
                                         <td><button className="font-semibold py-2 cursor-pointer">#{o.order_id}</button></td>
                                         <td>Customer #{o.user_id}</td>
                                         <td>{o.items.length}</td>

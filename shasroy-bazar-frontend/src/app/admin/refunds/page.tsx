@@ -62,7 +62,7 @@ export default function AdminRefundsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {
                     refunds.map((r) => (
-                        <div key={r.refund_id} className="card p-5">
+                        <div key={r.refund_id} data-item={r.refund_id} className="card p-5">
                             <div className="flex justify-between items-center">
                                 <p className="font-bold">Refund #{r.refund_id} · Order #{r.order_id}</p>
                                 <StatusBadge status={r.refund_status} />

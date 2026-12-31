@@ -100,7 +100,7 @@ export default function MerchantProductsPage() {
                         <tbody>
                             {
                                 shown.map((p) => (
-                                    <tr key={p.listingId}>
+                                    <tr key={p.listingId} data-item={p.listingId}>
                                         <td>
                                             <span className="flex items-center gap-2.5">
                                                 <ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />

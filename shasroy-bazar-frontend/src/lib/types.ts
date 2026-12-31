@@ -255,4 +255,6 @@ export type AppNotification = {
     isRead: boolean,
     createdAt: string,
     relatedOrderId: number | null,
+    // the product of a product notification; empty for older ones
+    listingId: number | null,
 }
