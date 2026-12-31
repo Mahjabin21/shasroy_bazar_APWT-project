@@ -100,6 +100,19 @@ $ npm run migration:run
 
 Commit the new migration file in the same Pull Request as the entity. `npm run migration:revert` undoes the last migration.
 
+### Settings for a hosted server
+
+Nothing to set on your own laptop. On a server, set these too:
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| `FRONTEND_URL` | Backend | Live address of the website. Only this address may call the API (CORS) |
+| `BACKEND_URL` | Backend | Live address of the API |
+| `DB_SSL` | Backend | `true`. The certificate of the database is checked |
+| `NEXT_PUBLIC_API_URL` | Frontend | Live address of the API. Set it before `npm run build`, because the build saves it into the pages |
+
+`npm run db:create`, `db:reset` and `db:seed` refuse to run when `DB_SSL` is `true`: they are only for a local database.
+
 ## Compile and run the project
 
 ```bash
