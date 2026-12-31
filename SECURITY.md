@@ -38,6 +38,18 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
+## Orders: attacks we tried
+
+Each one has a test in `test/last-unit.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| 2 or 20 customers order the last unit at the same moment | The product row is locked, so the orders go one by one. One order, the others see "Insufficient stock" |
+| One customer sends the same order 10 times at once | The same lock: only as many orders as there is stock |
+| The last unit is ordered alone and inside a bundle | Bundles lock their products too. A refused order keeps nothing |
+| Orders with the same products in opposite order (they blocked each other, and most got a server error) | Bundles and products are always locked from the lowest id |
+| Cancel, late payment and the clean-up of unpaid orders at the same moment | The order row is locked, so the stock goes back only once |
+
 ## Merchant login: attacks we tried
 
 One person has two separate logins: the customer number and PIN, and the store number and 6-digit merchant PIN. Each attack has a test in `test/merchant-login.e2e-spec.ts`.

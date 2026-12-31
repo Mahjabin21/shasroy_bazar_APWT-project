@@ -34,7 +34,7 @@ import { User } from '../users/entities/user.entity.js';
 
 import { PurchaseLimitsService } from '../purchase-limits/purchase-limits.service.js';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { LessThan } from 'typeorm';
+import { In, LessThan } from 'typeorm';
 import { ProductModerationStatus } from '../products/entities/product.entity.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
@@ -237,6 +237,27 @@ export class OrdersService {
 
           return product;
         };
+
+        // NFR09: lock every bundle, then every product, always from the lowest id.
+        // Two customers with the same products in a different order then wait in
+        // one line, instead of blocking each other (a database deadlock).
+        const bundleIds = dto.items.flatMap((item) => item.bundle_id ?? []);
+        await bundleRepo.find({
+          where: { bundleId: In(bundleIds) },
+          order: { bundleId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const bundleProducts = await bundleItemRepo.find({
+          where: { bundleId: In(bundleIds) },
+        });
+        const listingIds = dto.items
+          .flatMap((item) => item.listing_id ?? [])
+          .concat(bundleProducts.map((item) => item.listingId));
+        await productRepo.find({
+          where: { listingId: In(listingIds) },
+          order: { listingId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
 
         // Process each order item.
         for (const item of dto.items) {
