@@ -18,6 +18,7 @@ import { User } from '../users/entities/user.entity.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
+import { openStore } from '../common/open-store.js';
 @Injectable()
 export class DonationsService {
   constructor(
@@ -72,8 +73,8 @@ export class DonationsService {
     // available in the donation zone (merchant zone + listing zones, if any)
     const merchant = await this.dataSource
       .getRepository(Merchant)
-      .findOne({ where: { merchantId: product.merchantId } });
-    if (!merchant || merchant.status !== 'approved') {
+      .findOne({ where: { merchantId: product.merchantId, ...openStore } });
+    if (!merchant) {
       throw new BadRequestException('This product is not eligible for donation');
     }
     const servesZone = await this.dataSource

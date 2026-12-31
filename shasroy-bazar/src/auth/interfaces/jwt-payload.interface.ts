@@ -1,4 +1,5 @@
-export type JwtPayload =
+// iat is the time of the login, in seconds
+export type JwtPayload = { iat: number } & (
   | {
       sub: number;
       email: string;
@@ -16,4 +17,5 @@ export type JwtPayload =
       mobileNumber: string;
       role: 'user';
       accountType: 'user';
-    };
+    }
+);

@@ -19,7 +19,7 @@ export class AuthController {
   schema: {
     example: {
       mobileNumber: '01712345678',
-      pin: '1234',
+      pin: '739164',
     },
   },
 })
@@ -32,8 +32,8 @@ export class AuthController {
   @ApiBody({
   schema: {
     example: {
-      mobileNumber: '01712345678',
-      pin: '1234',
+      mobileNumber: '01812345678',
+      pin: '640275',
     },
   },
 })

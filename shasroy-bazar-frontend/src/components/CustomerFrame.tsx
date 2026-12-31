@@ -8,8 +8,10 @@ import { usePathname, useRouter } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import { getCart } from "@/lib/cart"
 import { accountMenu, customerSections, userMenu } from "@/lib/menu"
+import { MerchantApplication } from "@/lib/types"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 
 
@@ -25,6 +27,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
     let [zoneName, setZoneName] = useState<string>("")
     let [unread, setUnread] = useState<number>(0)
     let [cartCount, setCartCount] = useState<number>(0)
+    let [store, setStore] = useState<MerchantApplication | null>(null)
 
     // refreshed on every page change, and when a page changes the cart or the zone
     useEffect(() => {
@@ -32,8 +35,9 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
             setCartCount(getCart().length)
 
             try {
-                const zone = await axios.get<{ selectedZone: { zoneName: string } | null }>(API_URL + "/users/selected-zone", authHeader())
-                setZoneName(zone.data.selectedZone?.zoneName ?? "Choose a zone")
+                const zone = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
+                const selected = zone.data.selectedZone
+                setZoneName((!selected) ? "Choose a zone" : (selected.zoneStatus == "active") ? selected.zoneName : selected.zoneName + " (closed)")
 
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)
@@ -49,6 +53,23 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
         return () => window.removeEventListener("shop-updated", loadData)
     }, [pathname])
 
+    // the store link is only needed in the menu, so it is loaded when the menu opens
+    useEffect(() => {
+        async function loadStore() {
+            try {
+                const res = await axios.get<{ application: MerchantApplication | null }>(API_URL + "/merchants/application", authHeader())
+                setStore(res.data.application)
+            }
+            catch {
+                setStore(null)
+            }
+        }
+
+        if (menuOpen) {
+            loadStore()
+        }
+    }, [menuOpen])
+
     // the Escape key closes the menu
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
@@ -61,6 +82,20 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
         return () => window.removeEventListener("keydown", onKey)
     }, [])
 
+    // every customer sees the merchant link; only an approved store goes on to the merchant login
+    const canSwitch = (store?.status == "approved" && store.hasStoreLogin)
+
+    let storeText: string = "Apply to open your own store"
+    if (store?.status == "approved") {
+        storeText = (canSwitch) ? store.businessName : "Choose your store number and PIN first"
+    }
+    else if (store?.status == "pending") {
+        storeText = "Your store is waiting for admin approval"
+    }
+    else if (store) {
+        storeText = "Your store is " + store.status + ". See why"
+    }
+
     const menu = [...userMenu, ...accountMenu]
     const current = menu.find((m) => m.href == pathname)
 
@@ -71,7 +106,9 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
         <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
 
             {/* side menu, hidden until it is opened */}
-            <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel="Customer" homeHref="/customer" sections={customerSections} activeHref={active?.href ?? ""} />
+            <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel="Customer" homeHref="/customer" sections={customerSections} activeHref={active?.href ?? ""}>
+                <SwitchAccount href={(canSwitch) ? "/login?as=merchant" : "/customer/become-merchant"} title="Switch to merchant account" text={storeText} onClick={() => setMenuOpen(false)} />
+            </MenuDrawer>
 
             <header className="sticky top-0 z-30 bg-header border-b border-line">
                 <div className="max-w-[1840px] mx-auto px-4 lg:px-10">

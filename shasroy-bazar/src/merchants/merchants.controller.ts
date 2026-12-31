@@ -13,6 +13,7 @@ import type { Request } from 'express';
 
 import { MerchantsService } from './merchants.service.js';
 import { CreateMerchantDto } from './dto/create-merchant.dto.js';
+import { StoreLoginDto } from './dto/store-login.dto.js';
 import { UpdatePickupInfoDto } from './dto/update-pickup-info.dto.js';
 import { SubmitMerchantDocumentDto } from './dto/submit-merchant-document.dto.js';
 
@@ -43,7 +44,8 @@ export class MerchantsController {
       businessName: 'Fresh Farm Store',
       businessCategory: 'Grocery',
       contactPerson: 'Rahim Ahmed',
-      contactPhone: '01712345678',
+      contactPhone: '01812345678',
+      pin: '739164',
       tradeLicenseRef: 'TL-2026-001',
     },
   },
@@ -64,6 +66,22 @@ export class MerchantsController {
       req.user.userId,
       createMerchantDto,
     );
+  }
+
+  // The customer's own application: waiting, approved or rejected
+  @Get('application')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('user')
+  getApplication(@NestRequest() req: AuthenticatedMerchantRequest) {
+    return this.merchantsService.getApplication(req.user.userId);
+  }
+
+  // Older stores choose their store number and merchant PIN, one time only
+  @Post('store-login')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('user')
+  setStoreLogin(@NestRequest() req: AuthenticatedMerchantRequest, @Body() dto: StoreLoginDto) {
+    return this.merchantsService.setStoreLogin(req.user.userId, dto);
   }
 
   // Merchant profile endpoint

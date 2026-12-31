@@ -21,7 +21,7 @@ describe('Registration with an email code (e2e)', () => {
   const post = (path: string, body: object) => request(app.getHttpServer()).post(path).send(body);
   const newForm = (change: object = {}) => {
     next += 1;
-    return { fullName: 'Test Person', mobileNumber: `013${next}`, email: `p${next}@otp.test`, dateOfBirth: '1995-05-05', pin: '1234', termsConsent: true, ...change };
+    return { fullName: 'Test Person', mobileNumber: `013${next}`, email: `p${next}@otp.test`, dateOfBirth: '1995-05-05', pin: '739164', termsConsent: true, ...change };
   };
   const lastCode = () => mails.at(-1)!.text.match(/code is (\d+)/)![1];
   const wrongCode = () => (lastCode() === '000000' ? '111111' : '000000');
