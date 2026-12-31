@@ -104,3 +104,26 @@ jobs:
       - name: Show the logs when something failed
         if: failure()
         run: docker compose logs --tail 100
+
+  # Puts the new version online. Only on main, and only when every job above has passed
+  deploy:
+    needs: [images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the deployment on Render and Vercel
+        env:
+          # Secret links from the two hosts (Settings > Secrets and variables > Actions)
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ] || [ -z "$VERCEL_DEPLOY_HOOK" ]; then
+            echo "::warning::Nothing was deployed: RENDER_DEPLOY_HOOK or VERCEL_DEPLOY_HOOK is not set (see TESTING.md)"
+            exit 0
+          fi
+          # the API first (exactly the commit that was tested), then the website
+          curl -fsS -o /dev/null -X POST "$RENDER_DEPLOY_HOOK&ref=$GITHUB_SHA"
+          echo "Render: deployment started"
+          curl -fsS -o /dev/null -X POST "$VERCEL_DEPLOY_HOOK"
+          echo "Vercel: deployment started"
