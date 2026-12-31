@@ -40,6 +40,11 @@ export default function MerchantProductsPage() {
         loadData()
     }, [reload])
 
+    // removed and suspended come first: the review result no longer matters then
+    function statusOf(p: Product): string {
+        return (p.listingStatus != "ACTIVE" || p.moderationStatus == "APPROVED") ? p.listingStatus : p.moderationStatus
+    }
+
     async function removeProduct(p: Product) {
         if (!window.confirm("Remove " + p.productName + "? Customers will no longer see it.")) {
             return
@@ -66,10 +71,10 @@ export default function MerchantProductsPage() {
         shown = shown.filter((p) => p.moderationStatus == "APPROVED" && p.listingStatus == "ACTIVE")
     }
     else if (tab == "In review") {
-        shown = shown.filter((p) => p.moderationStatus == "PENDING")
+        shown = shown.filter((p) => p.moderationStatus == "PENDING" && p.listingStatus != "REMOVED")
     }
     else if (tab == "Out of stock") {
-        shown = shown.filter((p) => Number(p.quantityAvailable) == 0)
+        shown = shown.filter((p) => Number(p.quantityAvailable) == 0 && p.listingStatus != "REMOVED")
     }
 
 
@@ -111,12 +116,16 @@ export default function MerchantProductsPage() {
                                         <td className="font-semibold text-primary whitespace-nowrap">Tk {p.systemPrice}</td>
                                         <td>{Number(p.quantityAvailable)}</td>
                                         <td className="text-muted whitespace-nowrap">{p.expiryDate}</td>
-                                        <td><StatusBadge status={(p.moderationStatus == "APPROVED") ? p.listingStatus : p.moderationStatus} /></td>
+                                        <td><StatusBadge status={statusOf(p)} /></td>
                                         <td>
-                                            <span className="flex gap-2">
-                                                <Link href={"/merchant/products/" + p.listingId} className="btn-icon" aria-label={"Edit " + p.productName} title="Edit"><Icon name="edit" size={18} /></Link>
-                                                <button className="btn-icon" aria-label={"Remove " + p.productName} title="Remove" onClick={() => removeProduct(p)}><Icon name="trash" size={18} /></button>
-                                            </span>
+                                            {
+                                                (p.listingStatus == "REMOVED") ? (<></>) : (
+                                                    <span className="flex gap-2">
+                                                        <Link href={"/merchant/products/" + p.listingId} className="btn-icon" aria-label={"Edit " + p.productName} title="Edit"><Icon name="edit" size={18} /></Link>
+                                                        <button className="btn-icon" aria-label={"Remove " + p.productName} title="Remove" onClick={() => removeProduct(p)}><Icon name="trash" size={18} /></button>
+                                                    </span>
+                                                )
+                                            }
                                         </td>
                                     </tr>
                                 ))

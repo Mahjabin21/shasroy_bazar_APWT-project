@@ -10,4 +10,6 @@ export class UpdateProductDto extends PartialType(
     'unit',
     'zoneIds',
   ] as const),
+  // an empty (null) quantity, date or expiry photo is refused, not sent to the database
+  { skipNullProperties: false },
 ) {}

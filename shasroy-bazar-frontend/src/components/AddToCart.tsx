@@ -24,6 +24,8 @@ export default function AddToCart({ type, id, name, price, maxQuantity }: AddToC
     let [error, setError] = useState<string>("")
     let [added, setAdded] = useState<boolean>(false)
 
+    const soldOut = maxQuantity < 1
+
     // returns true when the item is in the cart
     function add(): boolean {
         setAdded(false)
@@ -52,8 +54,8 @@ export default function AddToCart({ type, id, name, price, maxQuantity }: AddToC
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-                <button className="btn btn-primary" onClick={add}>Add to cart +</button>
-                <button className="btn btn-gold-solid" onClick={() => {
+                <button className="btn btn-primary" disabled={soldOut} onClick={add}>{(soldOut) ? "Sold out" : "Add to cart +"}</button>
+                <button className="btn btn-gold-solid" disabled={soldOut} onClick={() => {
                     if (add()) {
                         router.push("/customer/checkout")
                     }

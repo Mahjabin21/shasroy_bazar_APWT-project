@@ -41,37 +41,53 @@ export class PricingService {
     return Math.min(MAX_DISCOUNT_PERCENT, Math.max(MIN_DISCOUNT_PERCENT, value));
   }
 
+  // Two admins saving the same price or rule at once wait for each other,
+  // so only one of them stays active. The lock ends with the transaction.
+  private async lockKey(manager: EntityManager, key: string) {
+    await manager.query('select pg_advisory_xact_lock(hashtext($1))', [key.toLowerCase()]);
+  }
+
   // ----- admin: market price references (FR-23) -----
   async addMarketPrice(dto: CreateMarketPriceDto, adminId: number) {
-    // keep only one active reference for the same category/product/unit
-    const existing = await this.referenceRepo
-      .createQueryBuilder('r')
-      .where('LOWER(r.category) = LOWER(:category)', { category: dto.category })
-      .andWhere('LOWER(r.unit) = LOWER(:unit)', { unit: dto.unit })
-      .andWhere(
-        dto.productName
-          ? 'LOWER(r.productName) = LOWER(:productName)'
-          : 'r.productName IS NULL',
-        { productName: dto.productName },
-      )
-      .andWhere('r.isActive = true')
-      .getMany();
-    for (const old of existing) {
-      old.isActive = false;
-      await this.referenceRepo.save(old);
-    }
+    const category = dto.category.trim();
+    const unit = dto.unit.trim();
+    // an empty product name means: every product of this category and unit
+    const productName = dto.productName?.trim() || null;
 
-    const reference = await this.referenceRepo.save(
-      this.referenceRepo.create({
-        category: dto.category.trim(),
-        productName: dto.productName?.trim() ?? null,
-        unit: dto.unit.trim(),
-        marketPrice: dto.marketPrice.toFixed(2),
-        isActive: true,
-        updatedByAdminId: adminId ?? null,
-      }),
-    );
-    return { message: 'Market price reference saved', reference };
+    return this.referenceRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(MarketPriceReference);
+      await this.lockKey(manager, `market-price:${category}|${productName ?? ''}|${unit}`);
+
+      // keep only one active reference for the same category/product/unit
+      const existing = await repo
+        .createQueryBuilder('r')
+        .where('LOWER(r.category) = LOWER(:category)', { category })
+        .andWhere('LOWER(r.unit) = LOWER(:unit)', { unit })
+        .andWhere(
+          productName
+            ? 'LOWER(r.productName) = LOWER(:productName)'
+            : 'r.productName IS NULL',
+          { productName },
+        )
+        .andWhere('r.isActive = true')
+        .getMany();
+      for (const old of existing) {
+        old.isActive = false;
+        await repo.save(old);
+      }
+
+      const reference = await repo.save(
+        repo.create({
+          category,
+          productName,
+          unit,
+          marketPrice: dto.marketPrice.toFixed(2),
+          isActive: true,
+          updatedByAdminId: adminId ?? null,
+        }),
+      );
+      return { message: 'Market price reference saved', reference };
+    });
   }
 
   async listMarketPrices() {
@@ -91,25 +107,30 @@ export class PricingService {
     }
     const category = dto.category?.trim() || null;
 
-    const active = await this.ruleRepo
-      .createQueryBuilder('r')
-      .where(category ? 'LOWER(r.category) = LOWER(:category)' : 'r.category IS NULL', { category })
-      .andWhere('r.isActive = true')
-      .getMany();
-    for (const old of active) {
-      old.isActive = false;
-      await this.ruleRepo.save(old);
-    }
+    return this.ruleRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(DiscountRule);
+      await this.lockKey(manager, `discount-rule:${category ?? ''}`);
 
-    const rule = await this.ruleRepo.save(
-      this.ruleRepo.create({
-        category,
-        discountPercent: percent.toFixed(2),
-        isActive: true,
-        createdByAdminId: adminId ?? null,
-      }),
-    );
-    return { message: 'Discount rule saved', rule };
+      const active = await repo
+        .createQueryBuilder('r')
+        .where(category ? 'LOWER(r.category) = LOWER(:category)' : 'r.category IS NULL', { category })
+        .andWhere('r.isActive = true')
+        .getMany();
+      for (const old of active) {
+        old.isActive = false;
+        await repo.save(old);
+      }
+
+      const rule = await repo.save(
+        repo.create({
+          category,
+          discountPercent: percent.toFixed(2),
+          isActive: true,
+          createdByAdminId: adminId ?? null,
+        }),
+      );
+      return { message: 'Discount rule saved', rule };
+    });
   }
 
   async listDiscountRules() {
@@ -194,6 +215,9 @@ export class PricingService {
 
     const { percent, ruleId } = await this.getDiscount(input.category);
     const price = Math.round(referencePrice * (100 - percent)) / 100;
+    if (price <= 0) {
+      throw new BadRequestException('The price is too low. The selling price would be 0.');
+    }
 
     return {
       systemPrice: price.toFixed(2),
