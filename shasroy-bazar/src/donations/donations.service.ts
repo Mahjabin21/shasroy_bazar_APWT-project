@@ -286,6 +286,16 @@ export class DonationsService {
       throw new BadRequestException('Only pending donations can be rejected');
     }
     await this.dataSource.transaction(async (manager) => {
+      // lock the donation and check again, so two rejections sent at the same moment
+      // give the merchant's stock back only once (M05)
+      const locked = await manager.getRepository(Donation).findOne({
+        where: { donation_id: id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!locked || locked.donation_status !== 'pending') {
+        throw new BadRequestException('Only pending donations can be rejected');
+      }
+
       donation.donation_status = 'rejected';
       donation.rejection_reason = data.rejection_reason;
       await manager.getRepository(Donation).save(donation);
