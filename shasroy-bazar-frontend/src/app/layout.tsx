@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { ToastProvider } from "@/components/Toast";
 import "./globals.css";
 
 // text
@@ -46,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: fitScreen }}></script>
       </head>
-      <body className="min-h-full font-sans">{children}</body>
+      <body className="min-h-full font-sans"><ToastProvider>{children}</ToastProvider></body>
     </html>
   );
 }

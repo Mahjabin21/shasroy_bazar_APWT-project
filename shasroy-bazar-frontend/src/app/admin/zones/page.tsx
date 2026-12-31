@@ -1,12 +1,18 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { Zone } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
 import Icon from "@/components/Icon"
+import ListState from "@/components/ListState"
+import SubmitButton from "@/components/SubmitButton"
+import Modal from "@/components/Modal"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 export type FormData = {
     zoneName: string,
@@ -22,30 +28,20 @@ export type ErrorData =
 
 export default function AdminZonesPage() {
 
-    let [zones, setZones] = useState<Zone[]>([])
-    let [reload, setReload] = useState<number>(0)
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
+    const list = useFetch<Zone[]>("/service-zones")
+    const zones = list.data ?? []
+
+    // the zone that is open in the details window, 0 means none
+    let [viewId, setViewId] = useState<number>(0)
+    const details = useFetch<Zone>((viewId != 0) ? "/service-zones/" + viewId : null)
 
     // editingId 0 means the form creates a new zone
     let [editingId, setEditingId] = useState<number>(0)
     let [formData, setFormData] = useState<FormData>({ zoneName: "", boundaryDefinition: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
-
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Zone[]>(API_URL + "/service-zones", authHeader())
-                setZones(res.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload])
 
     const Validate = () => {
 
@@ -65,50 +61,54 @@ export default function AdminZonesPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-
         const body = { zoneName: formData.zoneName.trim(), boundaryDefinition: formData.boundaryDefinition.trim() }
 
-        try {
-            if (editingId == 0) {
-                await axios.post(API_URL + "/service-zones/create-service-zone", { ...body, zoneStatus: "active" }, authHeader())
-                setSuccess("Zone " + body.zoneName + " created.")
-            }
-            else {
-                await axios.patch(API_URL + "/service-zones/" + editingId, body, authHeader())
-                setSuccess("Zone " + body.zoneName + " updated.")
-            }
+        const ok = await send(() => (editingId == 0) ? (
+            axios.post(API_URL + "/service-zones/create-service-zone", { ...body, zoneStatus: "active" }, authHeader())
+        ) : (
+            axios.patch(API_URL + "/service-zones/" + editingId, body, authHeader())
+        ))
 
+        if (ok) {
+            showToast("Zone " + body.zoneName + ((editingId == 0) ? " created." : " updated."))
             setEditingId(0)
             setFormData({ zoneName: "", boundaryDefinition: "" })
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
+            list.reload()
         }
     }
 
     async function toggleStatus(z: Zone) {
-        setSuccess("")
-        setError("")
-
         const newStatus = (z.zoneStatus == "active") ? "inactive" : "active"
 
-        try {
-            await axios.patch(API_URL + "/service-zones/" + z.zoneId + "/status", { zoneStatus: newStatus }, authHeader())
-            setSuccess(z.zoneName + " is now " + newStatus + ".")
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
+        const ok = await send(() => axios.patch(API_URL + "/service-zones/" + z.zoneId + "/status", { zoneStatus: newStatus }, authHeader()))
+
+        if (ok) {
+            showToast(z.zoneName + " is now " + newStatus + ".")
+            list.reload()
         }
     }
 
 
     return (
         <div>
-            <Message success={success} error={error} />
+            <Message error={error} />
+
+            {
+                (viewId != 0) ? (
+                    <Modal title={details.data?.zoneName ?? "Zone"} subtitle={"Zone #" + viewId} onClose={() => setViewId(0)}>
+                        <ListState loading={details.loading} error={details.error} count={(details.data) ? 1 : 0} emptyText="" onRetry={details.reload} />
+                        {
+                            (details.data) ? (
+                                <dl className="mt-4">
+                                    <div className="flex justify-between gap-6 border-b border-line py-3"><dt className="text-muted">Status</dt><dd><StatusBadge status={details.data.zoneStatus} /></dd></div>
+                                    <div className="flex justify-between gap-6 py-3"><dt className="text-muted">Area covered</dt><dd className="font-semibold text-right">{details.data.boundaryDefinition}</dd></div>
+                                </dl>
+                            ) : (<></>)
+                        }
+                        <div className="flex justify-end mt-6"><button className="btn btn-white" onClick={() => setViewId(0)}>Close</button></div>
+                    </Modal>
+                ) : (<></>)
+            }
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
                 <StatCard label="Active zones" value={zones.filter((z) => z.zoneStatus == "active").length} color="mint" />
@@ -132,10 +132,13 @@ export default function AdminZonesPage() {
                                         <td><StatusBadge status={z.zoneStatus} /></td>
                                         <td>
                                             <span className="flex gap-2">
-                                                <button className={(z.zoneStatus == "active") ? "btn btn-danger" : "btn btn-mint"} onClick={() => toggleStatus(z)}>
+                                                <button className={(z.zoneStatus == "active") ? "btn btn-danger" : "btn btn-mint"} disabled={sending} onClick={() => toggleStatus(z)}>
                                                     {(z.zoneStatus == "active") ? "Deactivate" : "Activate"}
                                                 </button>
+                                                <button className="btn btn-white" onClick={() => setViewId(z.zoneId)}>View</button>
                                                 <button className="btn-icon" aria-label={"Edit " + z.zoneName} title="Edit" onClick={() => {
+                                                    clearError()
+                                                    setErrorData({})
                                                     setEditingId(z.zoneId)
                                                     setFormData({ zoneName: z.zoneName, boundaryDefinition: z.boundaryDefinition })
                                                 }}><Icon name="edit" size={18} /></button>
@@ -146,7 +149,7 @@ export default function AdminZonesPage() {
                             }
                         </tbody>
                     </table>
-                    {(zones.length == 0) ? (<p className="text-muted p-6">No zones yet.</p>) : (<></>)}
+                    <ListState loading={list.loading} error={list.error} count={zones.length} emptyText="No zones yet. Add the first one with the form." onRetry={list.reload} />
                 </div>
 
                 <form className="card p-6" onSubmit={(e) => {
@@ -159,12 +162,12 @@ export default function AdminZonesPage() {
                 }}>
                     <h2 className="text-xl font-bold mb-4">{(editingId == 0) ? "Add zone" : "Edit zone #" + editingId}</h2>
 
-                    <label className="label">Zone name</label>
-                    <input className="input w-full" type="text" placeholder="e.g. Mohammadpur" value={formData.zoneName} onChange={(e) => setFormData({ ...formData, zoneName: e.target.value })}></input>
+                    <label className="label" htmlFor="zoneName">Zone name</label>
+                    <input id="zoneName" className="input w-full" type="text" placeholder="e.g. Mohammadpur" value={formData.zoneName} onChange={(e) => setFormData({ ...formData, zoneName: e.target.value })}></input>
                     <span className="error-text">{errorData.zoneName}</span>
 
-                    <label className="label mt-4">Area covered</label>
-                    <textarea className="input w-full" rows={3} placeholder="e.g. Dhanmondi R/A, Road 1-32" value={formData.boundaryDefinition} onChange={(e) => setFormData({ ...formData, boundaryDefinition: e.target.value })}></textarea>
+                    <label className="label mt-4" htmlFor="boundaryDefinition">Area covered</label>
+                    <textarea id="boundaryDefinition" className="input w-full" rows={3} placeholder="e.g. Dhanmondi R/A, Road 1-32" value={formData.boundaryDefinition} onChange={(e) => setFormData({ ...formData, boundaryDefinition: e.target.value })}></textarea>
                     <span className="error-text">{errorData.boundaryDefinition}</span>
 
                     <div className="flex gap-3 mt-5">
@@ -173,7 +176,7 @@ export default function AdminZonesPage() {
                                 <button type="button" className="btn btn-white" onClick={() => { setEditingId(0); setFormData({ zoneName: "", boundaryDefinition: "" }) }}>Cancel</button>
                             ) : (<></>)
                         }
-                        <input className="btn btn-primary" type="submit" value="Save zone"></input>
+                        <SubmitButton text="Save zone" sending={sending} />
                     </div>
                 </form>
             </div>
