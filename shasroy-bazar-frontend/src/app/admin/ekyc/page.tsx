@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import Message from "@/components/Message"
+import StatusBadge from "@/components/StatusBadge"
 import Icon from "@/components/Icon"
 
 export type EkycSummary = {
@@ -25,6 +27,9 @@ export type EkycDetails = EkycSummary & {
 
 
 export default function AdminEkycPage() {
+
+    // the application that a notification asks for; a decided one is no longer in the queue
+    const itemId = Number(useSearchParams().get("item"))
 
     let [applications, setApplications] = useState<EkycSummary[]>([])
     let [selected, setSelected] = useState<EkycDetails | null>(null)
@@ -75,6 +80,7 @@ export default function AdminEkycPage() {
     return (
         <div>
             <Message success={success} error={error} />
+            {(itemId > 0) ? (<button hidden data-item-open={itemId} onClick={() => openApplication(itemId)}>Open application</button>) : (<></>)}
 
             <div className="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-6 items-start">
                 <div className="card p-5">
@@ -85,7 +91,7 @@ export default function AdminEkycPage() {
                     {(applications.length == 0) ? (<p className="text-muted">Nothing to review.</p>) : (<></>)}
                     {
                         applications.map((a) => (
-                            <button key={a.ekycId} data-item={a.ekycId} data-item-open={a.ekycId} onClick={() => openApplication(a.ekycId)}
+                            <button key={a.ekycId} data-item={a.ekycId} onClick={() => openApplication(a.ekycId)}
                                 className={(a.ekycId == selected?.ekycId)
                                     ? "w-full text-left rounded-xl border border-mint-line bg-mint p-3.5 cursor-pointer"
                                     : "w-full text-left rounded-xl border border-transparent p-3.5 hover:bg-mint-soft cursor-pointer"}>
@@ -103,13 +109,17 @@ export default function AdminEkycPage() {
                     (selected == null) ? (
                         <div className="card p-6 text-muted">Click an application to check the documents.</div>
                     ) : (
-                        <div className="card p-6">
+                        <div className="card p-6" data-item={selected.ekycId}>
                             <div className="flex items-start justify-between mb-5">
                                 <div>
                                     <h2 className="text-2xl font-bold">{selected.fullName}</h2>
                                     <p className="text-[13px] text-muted">Customer #{selected.userId} · submitted {new Date(selected.submittedAt).toLocaleString("en-GB")}</p>
                                 </div>
-                                <span className="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1">Awaiting decision</span>
+                                {
+                                    (selected.verificationStatus == "pending") ? (
+                                        <span className="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1">Awaiting decision</span>
+                                    ) : (<StatusBadge status={selected.verificationStatus} />)
+                                }
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
@@ -144,10 +154,14 @@ export default function AdminEkycPage() {
                                 </table>
                             </div>
 
-                            <div className="flex justify-end gap-3 mt-6">
-                                <button className="btn btn-danger" onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
-                                <button className="btn btn-primary" onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
-                            </div>
+                            {
+                                (selected.verificationStatus == "pending") ? (
+                                    <div className="flex justify-end gap-3 mt-6">
+                                        <button className="btn btn-danger" onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
+                                        <button className="btn btn-primary" onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
+                                    </div>
+                                ) : (<></>)
+                            }
                         </div>
                     )
                 }
