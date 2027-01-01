@@ -17,3 +17,14 @@ export function databaseSsl(): boolean {
   }
   return value === 'true';
 }
+
+// How many proxies of the host stand in front of the API. Without it, all visitors look like
+// one IP address, and the limits for one visitor would stop everyone. 0 = none (your own laptop)
+export function trustedProxies(): number {
+  const value = process.env.TRUST_PROXY || '0';
+  if (!/^\d$/.test(value)) {
+    // "true" would let a visitor invent an IP address and escape the limits
+    throw new Error('TRUST_PROXY in .env must be a number from 0 to 9');
+  }
+  return Number(value);
+}

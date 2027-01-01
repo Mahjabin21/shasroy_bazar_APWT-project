@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product, ProductSearchResult } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
@@ -24,6 +26,24 @@ export type PriceCalculation = {
     discountPercent: string,
     calculatedPrice: string,
     calculatedAt: string,
+    // the market price that was used, empty for a price on the pack
+    reference: {
+        sourceName: string,
+        priceDate: string,
+        isOld: boolean,
+    } | null,
+}
+
+
+// where the price of a calculation comes from, in words
+function sourceText(c: PriceCalculation): string {
+    if (c.referenceSource == "MRP") {
+        return "Price on the pack (MRP)"
+    }
+    if (c.reference) {
+        return c.reference.sourceName + ", " + c.reference.priceDate
+    }
+    return (c.referenceSource == "MERCHANT_ORIGINAL_PRICE") ? "The merchant's own price (old rule)" : "Market price"
 }
 
 
@@ -124,7 +144,8 @@ export default function AdminProductsPage() {
                         {
                             calc.rows.map((c) => (
                                 <p key={c.calculationId} className="border-b border-line last:border-0 py-2.5">
-                                    {c.referenceSource}: reference Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {sourceText(c)}: Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {(c.reference?.isOld) ? (<span className="block text-sm font-semibold text-gold-text">This market price is older than 7 days. Check it on the Pricing page.</span>) : (<></>)}
                                 </p>
                             ))
                         }
@@ -165,7 +186,7 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">#{p.merchantId}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td>{Number(p.quantityAvailable)} {p.unit}</td>
-                                            <td className="font-semibold whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="font-semibold whitespace-nowrap">{salePrice(p)}</td>
                                             <td className="text-muted whitespace-nowrap">{p.expiryDate}</td>
                                             <td><StatusBadge status={p.listingStatus} /></td>
                                             <td>
@@ -204,15 +225,21 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">{p.merchant.businessName}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td className="whitespace-nowrap">Tk {p.merchantOriginalPrice}</td>
-                                            <td className="font-semibold text-primary whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="whitespace-nowrap">
+                                                <span className="font-semibold text-primary">{salePrice(p)}</span>
+                                                {(p.mrp) ? (<span className="block text-xs text-muted">MRP Tk {p.mrp}</span>) : (<></>)}
+                                                {(p.systemPrice == null) ? (<Link href="/admin/pricing" className="link block text-xs">Add a market price</Link>) : (<></>)}
+                                            </td>
                                             <td><DaysLeft expiryDate={p.expiryDate} /></td>
                                             <td>
                                                 <a href={p.expiryPhotoUrl} target="_blank" className="link block">Expiry photo</a>
                                                 {(p.productPhotoUrl) ? (<a href={p.productPhotoUrl} target="_blank" className="link block">Product photo</a>) : (<></>)}
+                                                {(p.mrpPhotoUrl) ? (<a href={p.mrpPhotoUrl} target="_blank" className="link block">MRP photo</a>) : (<></>)}
                                             </td>
                                             <td>
                                                 <span className="flex gap-2">
-                                                    <button className="btn btn-mint" disabled={sending} onClick={() => run(
+                                                    {(p.systemPrice != null) ? (<button className="btn btn-white" onClick={() => showPricing(p.listingId)}>Pricing</button>) : (<></>)}
+                                                    <button className="btn btn-mint" disabled={sending || p.systemPrice == null} onClick={() => run(
                                                         () => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/approve", {}, authHeader()),
                                                         p.productName + " approved."
                                                     )}>Approve</button>
