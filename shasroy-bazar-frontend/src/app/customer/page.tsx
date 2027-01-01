@@ -1,6 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import DashboardBars from "@/components/DashboardBars"
+import useFetch from "@/hooks/useFetch"
+import { statusCounts, completedTotals } from "@/lib/dashboardData"
 import axios from "axios"
 import Link from "next/link"
 import Image from "next/image"
@@ -20,7 +23,8 @@ export default function CustomerDashboard() {
     let [ekycStatus, setEkycStatus] = useState<string>("loading...")
     let [zoneName, setZoneName] = useState<string>("loading...")
     let [zoneClosed, setZoneClosed] = useState<boolean>(false)
-    let [orders, setOrders] = useState<Order[]>([])
+    const history = useFetch<Order[]>("/orders/my")
+    const orders = history.data ?? []
     let [products, setProducts] = useState<Product[]>([])
     let [expiringSoon, setExpiringSoon] = useState<Product[]>([])
 
@@ -43,14 +47,6 @@ export default function CustomerDashboard() {
             }
             catch {
                 setZoneName("unknown")
-            }
-
-            try {
-                const res = await axios.get<Order[]>(API_URL + "/orders/my", authHeader())
-                setOrders(res.data)
-            }
-            catch {
-                setOrders([])
             }
 
             // newest products (needs a selected zone)
@@ -203,6 +199,19 @@ export default function CustomerDashboard() {
                     </section>
                 ) : (<></>)
             }
+
+            <section className="my-6">
+                <h2 className="panel-title mb-4">Your shopping history</h2>
+                {history.loading ? <p role="status">Loading your orders...</p> : history.error ?
+                    <div role="alert">{history.error} <button className="link" onClick={history.reload}>Retry</button></div> :
+                    <div className="grid gap-5 md:grid-cols-2">
+                        <DashboardBars title="Orders by status" note="All orders in your history" rows={statusCounts(orders)}
+                            empty="Your first order will appear here." />
+                        <DashboardBars title="Picked-up orders by month" money rows={completedTotals(orders, new Date())}
+                            note="Order value before refunds, by month placed · Dhaka time"
+                            empty="No picked-up orders placed in the last six months." />
+                    </div>}
+            </section>
         </div>
     )
 }
