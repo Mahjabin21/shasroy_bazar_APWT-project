@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { CartItem, getCart, saveCart } from "@/lib/cart"
+import { CartItem, getCart, hasWrongQuantity, saveCart } from "@/lib/cart"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import ProductImage from "@/components/ProductImage"
 import Icon from "@/components/Icon"
@@ -82,7 +82,11 @@ export default function CartPage() {
                             <div className="flex justify-between text-muted pb-4 border-b border-line"><span>Pickup fee</span><span>Free</span></div>
                             <div className="flex justify-between text-lg font-bold py-4"><span>Total</span><span>৳{total.toFixed(2)}</span></div>
 
-                            <Link href="/customer/checkout" className="btn btn-primary w-full">Proceed to checkout →</Link>
+                            {
+                                (hasWrongQuantity(cart)) ? (
+                                    <p role="alert" className="error-text">Every quantity must be a whole number of at least 1.</p>
+                                ) : (<Link href="/customer/checkout" className="btn btn-primary w-full">Proceed to checkout →</Link>)
+                            }
                             <Link href="/customer/products" className="btn btn-white w-full mt-2">Continue shopping</Link>
                             <p className="text-xs text-muted mt-3">All items in one order must come from the same merchant.</p>
                         </div>

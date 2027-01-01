@@ -24,7 +24,9 @@ export type Product = {
     expiryDate: string,
     expiryPhotoUrl: string,
     merchantOriginalPrice: string,
-    systemPrice: string,
+    mrp: string | null,               // price printed on the pack, only for packaged goods
+    mrpPhotoUrl: string | null,
+    systemPrice: string | null,       // null = on hold, no market price was found yet
     listingStatus: string,
     moderationStatus: string,
     reviewReason: string | null,

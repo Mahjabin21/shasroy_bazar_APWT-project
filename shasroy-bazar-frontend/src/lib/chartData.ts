@@ -1,33 +1,42 @@
-import { Order } from "./types"
+import { Order, Payment } from "./types"
 
 export type ChartPoint = {
     label: string,
     value: number,
 }
 
-const paidStatuses = ["Confirmed", "Preparing", "Ready for Pickup", "Picked Up"]
 
-
-export function isPaid(o: Order): boolean {
-    return paidStatuses.includes(o.order_status)
+// Orders with a payment that was not refunded: the same rule as "sales" in the backend report,
+// so a chart and the sales card always show the same money
+export function paidOrders(orders: Order[], payments: Payment[]): Order[] {
+    const paidIds = new Set(payments.filter((p) => p.payment_status == "Success").map((p) => p.order_id))
+    return orders.filter((o) => paidIds.has(o.order_id))
 }
 
-// Number of orders, or the money from paid orders, for each of the last days
+// The day in Bangladesh, as "31 Dec" (also right on a server in another country)
+function dayLabel(date: Date): string {
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" })
+}
+
+// Number of orders, or their money, for each of the last days
 export function perDay(orders: Order[], days: number, what: "orders" | "sales"): ChartPoint[] {
 
+    const now = Date.now()
+    const oneDay = 1000 * 60 * 60 * 24
     const points: ChartPoint[] = []
 
     for (let i = days - 1; i >= 0; i--) {
-        const day = new Date()
-        day.setDate(day.getDate() - i)
-
-        const sameDay = orders.filter((o) => new Date(o.order_created_at).toDateString() == day.toDateString())
-
-        points.push({
-            label: day.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
-            value: (what == "orders") ? sameDay.length : sameDay.filter(isPaid).reduce((sum, o) => sum + Number(o.total_amount), 0),
-        })
+        points.push({ label: dayLabel(new Date(now - i * oneDay)), value: 0 })
     }
+
+    // an older order cannot be in the chart, and "31 Dec" of last year is not today
+    orders.filter((o) => now - new Date(o.order_created_at).getTime() < days * oneDay).forEach((o) => {
+        const point = points.find((p) => p.label == dayLabel(new Date(o.order_created_at)))
+
+        if (point) {
+            point.value += (what == "orders") ? 1 : Number(o.total_amount)
+        }
+    })
 
     return points
 }

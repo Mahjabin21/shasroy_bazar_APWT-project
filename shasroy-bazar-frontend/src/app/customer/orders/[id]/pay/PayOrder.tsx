@@ -35,7 +35,7 @@ export default function PayOrder() {
 
     // the method chosen at checkout comes in the address: ?method=bKash
     const searchParams = useSearchParams()
-    const method = searchParams.get("method") ?? "bKash"
+    const method = paymentMethods.find((m) => m.value == searchParams.get("method"))?.value ?? "bKash"
     const returnMessage = returnMessages[searchParams.get("payment") ?? ""] ?? ""
 
     let [order, setOrder] = useState<Order | null>(null)

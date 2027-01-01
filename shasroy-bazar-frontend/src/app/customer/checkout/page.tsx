@@ -5,7 +5,7 @@ import axios from "axios"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
-import { CartItem, getCart, clearCart } from "@/lib/cart"
+import { CartItem, getCart, clearCart, hasWrongQuantity } from "@/lib/cart"
 import { paymentMethods } from "@/lib/payment"
 import { Order } from "@/lib/types"
 import CheckoutSteps from "@/components/CheckoutSteps"
@@ -62,7 +62,7 @@ export default function CheckoutPage() {
     async function placeOrder() {
         setError("")
 
-        if (cart.some((c) => !Number.isInteger(c.quantity) || c.quantity < 1)) {
+        if (hasWrongQuantity(cart)) {
             setError("Every quantity must be a whole number of at least 1. Go back to the cart to change it.")
             return
         }
@@ -109,8 +109,6 @@ export default function CheckoutPage() {
         <div>
             <CheckoutSteps current={1} />
             <h1 className="text-[28px] font-bold leading-tight mb-5">Checkout</h1>
-
-            <Message error={error} />
 
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-5 items-start">
                 <div className="flex flex-col gap-5">
@@ -171,6 +169,9 @@ export default function CheckoutPage() {
                             <p className="rounded-xl bg-gold-tint border border-gold-line text-gold-text font-medium p-3.5 mb-3">Ordering needs a verified identity. <Link href="/customer/ekyc" className="font-bold underline">Complete eKYC →</Link></p>
                         ) : (<></>)
                     }
+
+                    {/* next to the button, so it is also seen on a phone */}
+                    <Message error={error} />
 
                     <button className="btn btn-primary w-full" disabled={placing || needsEkyc || zoneId == 0} onClick={placeOrder}>
                         {(placing) ? "Placing order..." : "Place order →"}

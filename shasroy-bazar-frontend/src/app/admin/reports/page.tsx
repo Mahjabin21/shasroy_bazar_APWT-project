@@ -2,8 +2,8 @@ import axios from "axios"
 import { cookies } from "next/headers"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Report, total } from "@/lib/report"
-import { Advertisement, Order, Organization, Zone } from "@/lib/types"
-import { countBy, isPaid, perDay, sumBy } from "@/lib/chartData"
+import { Advertisement, Order, Organization, Payment, Zone } from "@/lib/types"
+import { countBy, paidOrders, perDay, sumBy } from "@/lib/chartData"
 import StatCard from "@/components/StatCard"
 import Bars from "@/components/Bars"
 import LineChart from "@/components/LineChart"
@@ -21,6 +21,7 @@ export default async function AdminReportsPage() {
 
     let report: Report | null = null
     let orders: Order[] = []
+    let payments: Payment[] = []
     let zones: Zone[] = []
     let organizations: Organization[] = []
     let ads: Advertisement[] = []
@@ -32,6 +33,9 @@ export default async function AdminReportsPage() {
 
         const o = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = o.data
+
+        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
+        payments = pay.data.payments
 
         const z = await axios.get<Zone[]>(API_URL + "/service-zones", authHeader(token))
         zones = z.data
@@ -46,11 +50,13 @@ export default async function AdminReportsPage() {
         error = getErrorMessage(err)
     }
 
-    if (report == null) {
+    // after an error some numbers are missing, and a wrong 0 is worse than no number
+    if (report == null || error) {
         return (<Message error={error} />)
     }
 
-    const salesByZone = sumBy(orders.filter(isPaid).map((o) => ({ label: zones.find((z) => z.zoneId == o.zone_id)?.zoneName ?? "Zone #" + o.zone_id, value: Number(o.total_amount) })))
+    const paid = paidOrders(orders, payments)
+    const salesByZone = sumBy(paid.map((o) => ({ label: zones.find((z) => z.zoneId == o.zone_id)?.zoneName ?? "Zone #" + o.zone_id, value: Number(o.total_amount) })))
 
     const cards = [
         { title: "Users by account", counts: report.users.byAccountStatus },
@@ -76,24 +82,22 @@ export default async function AdminReportsPage() {
     return (
         <div>
             <div className="mb-5">
-                <p className="text-sm text-muted">All zones · generated {new Date(report.generatedAt).toLocaleString("en-GB")}</p>
+                <p className="text-sm text-muted">All zones · generated {new Date(report.generatedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
                 <StatCard label="Orders" value={total(report.orders)} />
-                <StatCard label="Sales through platform" value={"Tk " + report.sales.grossSales} note={"Refunded Tk " + report.sales.refunded} />
+                <StatCard label="Sales through platform" value={"Tk " + report.sales.grossSales} note={"After refunds. Refunded: Tk " + report.sales.refunded} />
                 <StatCard label="Advertising revenue" value={"Tk " + report.advertisingRevenue} color="gold" />
                 <StatCard label="Units saved from waste" value={Number(report.sales.unitsCollected) + Number(report.donations.unitsAllocatedOrHandedOver)} color="mint" />
             </div>
 
-            <Message error={error} />
-
             <div className="mb-5">
-                <LineChart title="Sales in the last 30 days" text="Paid orders in Tk, before refunds. Move over the line to see a day." unit="Tk" points={perDay(orders, 30, "sales")} />
+                <LineChart title="Sales in the last 30 days" text="Paid orders in Tk, after refunds. Move over the line to see a day." unit="Tk" points={perDay(paid, 30, "sales")} />
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-5">
-                <Bars title="Sales by zone" text={(salesByZone.length == 0) ? "No sales yet." : "Paid orders, all time"} bars={salesByZone.map((z) => ({ ...z, note: "Tk " + z.value.toFixed(2) }))} />
+                <Bars title="Sales by zone" text={(salesByZone.length == 0) ? "No sales yet." : "Paid orders after refunds, all time"} bars={salesByZone.map((z) => ({ ...z, note: "Tk " + z.value.toFixed(2) }))} />
                 <Bars title="Orders by status" text="All orders" bars={Object.entries(report.orders).map(([name, value]) => ({ label: statusLabel(name), value: Number(value) }))} />
                 <Bars title="Donation impact" text="All time" bars={impact} />
             </div>
