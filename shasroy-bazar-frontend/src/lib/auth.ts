@@ -41,6 +41,24 @@ export function getRole(): string {
     return readCookie("role")
 }
 
+// The id inside the login token, or "" when nobody is logged in.
+// Only for keeping things apart in this browser: the backend checks the token itself.
+export function getLoginId(): string {
+    try {
+        const middle = getToken().split(".")[1].replaceAll("-", "+").replaceAll("_", "/")
+        return String(JSON.parse(atob(middle)).sub)
+    }
+    catch {
+        return ""
+    }
+}
+
+// Next.js keeps the last pages in memory, with the data of the person who was logged in.
+// Loading the whole site again empties that memory, so the next person never sees it.
+export function openAfterLoginChange(path: string) {
+    window.location.assign(path)
+}
+
 export function clearLogin() {
     document.cookie = "token=; path=/; max-age=0"
     document.cookie = "role=; path=/; max-age=0"

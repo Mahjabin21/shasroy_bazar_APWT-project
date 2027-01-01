@@ -136,6 +136,12 @@ Each one has a test in `test/payments.e2e-spec.ts`.
 | Send 5 different payments for one order at once | The same lock: one is accepted, the others are refused |
 | Pay someone else's order, or reuse the reference of their payment | The order is found only together with the customer from the login token |
 
+## One browser for several people
+
+| Attack | Protection |
+| --- | --- |
+| The next person in the same tab sees the donations, advertisements or cart of the person who logged out | Login and logout load the whole site again, which empties the pages in memory. Every customer has their own cart |
+
 ## Known risks
 
 PINs from before the 6-digit rule still work until the person changes them.
