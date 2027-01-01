@@ -79,7 +79,7 @@ export default function CheckoutPage() {
             }, authHeader())
 
             // replace: the browser's back button must not return to a finished checkout
-            router.replace("/customer/orders/" + res.data.order_id + "/pay?method=" + encodeURIComponent(method))
+            router.replace("/customer/orders/" + res.data.order_id + "/pay?placed=1&method=" + encodeURIComponent(method))
             clearCart()
         }
         catch (err) {
