@@ -209,6 +209,7 @@ export class AdminManagementService {
       `LISTING_${newStatus}`,
       'Listing status changed',
       `Your listing "${product.productName}" is now ${newStatus}.${reason ? ' Reason: ' + reason : ''}`,
+      listingId,
     );
     return {
       message: `Listing ${listingId} is now ${newStatus}`,

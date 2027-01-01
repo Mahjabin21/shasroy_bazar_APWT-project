@@ -126,7 +126,7 @@ export default function AdminComplaintsPage() {
                         <tbody>
                             {
                                 shown.map((c) => (
-                                    <tr key={c.complaintId} className={(c.complaintId == selected?.complaintId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openComplaint(c.complaintId)}>
+                                    <tr key={c.complaintId} data-item={c.complaintId} data-item-open={c.complaintId} className={(c.complaintId == selected?.complaintId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openComplaint(c.complaintId)}>
                                         <td className="font-semibold">#C{c.complaintId}</td>
                                         <td className="whitespace-nowrap">{(c.submittedByMerchantId) ? "Merchant #" + c.submittedByMerchantId : "Customer #" + c.submittedByUserId}</td>
                                         <td><button className="text-left py-2 cursor-pointer">{c.subject}</button></td>

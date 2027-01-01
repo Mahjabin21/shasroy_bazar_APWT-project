@@ -29,7 +29,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
     let [cartCount, setCartCount] = useState<number>(0)
     let [store, setStore] = useState<MerchantApplication | null>(null)
 
-    // refreshed on every page change, and when a page changes the cart or the zone
+    // refreshed on every page change, and when a page changes the cart, the zone or the notifications
     useEffect(() => {
         async function loadData() {
             setCartCount(getCart().length)
@@ -50,7 +50,11 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
         loadData()
 
         window.addEventListener("shop-updated", loadData)
-        return () => window.removeEventListener("shop-updated", loadData)
+        window.addEventListener("notifications-updated", loadData)
+        return () => {
+            window.removeEventListener("shop-updated", loadData)
+            window.removeEventListener("notifications-updated", loadData)
+        }
     }, [pathname])
 
     // the store link is only needed in the menu, so it is loaded when the menu opens

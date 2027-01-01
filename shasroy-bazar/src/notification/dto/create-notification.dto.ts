@@ -44,4 +44,9 @@ export class CreateNotificationDto {
   @IsOptional()
   @IsInt()
   relatedOrderId?: number | null;
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsInt()
+  listingId?: number | null;
 }

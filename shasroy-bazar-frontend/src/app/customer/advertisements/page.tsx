@@ -243,7 +243,7 @@ export default function AdvertisementsPage() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {
                                     ads.map((ad) => (
-                                        <div key={ad.ad_id} className="card p-5">
+                                        <div key={ad.ad_id} data-item={ad.ad_id} className="card p-5">
                                             <div className="flex justify-between items-center">
                                                 <p className="font-bold">{ad.campaign_name}</p>
                                                 <StatusBadge status={ad.ad_status} />
