@@ -136,6 +136,15 @@ describe('Products, stock, prices and bundles (e2e)', () => {
       await send('patch', `/products/${id}`, store.token, { [field]: null }).expect(400);
     });
 
+    it('takes the old reason away when a suspended listing is restored (FR-65)', async () => {
+      const id = await newLiveListing();
+      const reason = async () => (await send('get', '/products/my', store.token)).body.find((p: { listingId: number }) => p.listingId === id).reviewReason;
+      await send('patch', `/administrator/products/${id}/suspend`, admin.token, { reason: 'expired' }).expect(200);
+      expect(await reason()).toBe('expired');
+      await send('patch', `/administrator/products/${id}/restore`, admin.token).expect(200);
+      expect(await reason()).toBeNull();
+    });
+
     it('lets the merchant take the product photo away', async () => {
       const id = await newListing({ productPhotoUrl: 'https://example.com/p.jpg' });
       const answer = await send('patch', `/products/${id}`, store.token, { productPhotoUrl: null }).expect(200);

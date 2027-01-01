@@ -26,12 +26,12 @@ export type PriceForm = {
     category: string,
     productName: string,
     unit: string,
-    marketPrice: number,
+    marketPrice: string,
 }
 
 export type RuleForm = {
     category: string,
-    discountPercent: number,
+    discountPercent: string,
 }
 
 
@@ -42,8 +42,8 @@ export default function AdminPricingPage() {
     let [defaultPercent, setDefaultPercent] = useState<number>(0)
     let [reload, setReload] = useState<number>(0)
 
-    let [priceForm, setPriceForm] = useState<PriceForm>({ category: "", productName: "", unit: "", marketPrice: 0 })
-    let [ruleForm, setRuleForm] = useState<RuleForm>({ category: "", discountPercent: 75 })
+    let [priceForm, setPriceForm] = useState<PriceForm>({ category: "", productName: "", unit: "", marketPrice: "" })
+    let [ruleForm, setRuleForm] = useState<RuleForm>({ category: "", discountPercent: "75" })
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -71,19 +71,19 @@ export default function AdminPricingPage() {
         setSuccess("")
         setError("")
 
-        if (priceForm.category.trim() == "" || priceForm.unit.trim() == "" || priceForm.marketPrice <= 0) {
+        if (priceForm.category.trim() == "" || priceForm.unit.trim() == "" || Number(priceForm.marketPrice) <= 0) {
             setError("Category, unit and a market price above 0 are required.")
             return
         }
 
-        const body: Record<string, string | number> = { category: priceForm.category.trim(), unit: priceForm.unit.trim(), marketPrice: priceForm.marketPrice }
+        const body: Record<string, string | number> = { category: priceForm.category.trim(), unit: priceForm.unit.trim(), marketPrice: Number(priceForm.marketPrice) }
         if (priceForm.productName.trim()) body.productName = priceForm.productName.trim()
         setSending(true)
 
         try {
             await axios.post(API_URL + "/pricing/market-prices", body, authHeader())
             setSuccess("Market price saved.")
-            setPriceForm({ category: "", productName: "", unit: "", marketPrice: 0 })
+            setPriceForm({ category: "", productName: "", unit: "", marketPrice: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -98,19 +98,21 @@ export default function AdminPricingPage() {
         setSuccess("")
         setError("")
 
-        if (ruleForm.discountPercent < 70 || ruleForm.discountPercent > 80) {
+        const discount = Number(ruleForm.discountPercent)
+
+        if (discount < 70 || discount > 80) {
             setError("The discount must be between 70% and 80%.")
             return
         }
 
-        const body: Record<string, string | number> = { discountPercent: ruleForm.discountPercent }
+        const body: Record<string, string | number> = { discountPercent: discount }
         if (ruleForm.category.trim()) body.category = ruleForm.category.trim()
         setSending(true)
 
         try {
             await axios.post(API_URL + "/pricing/discount-rules", body, authHeader())
             setSuccess("Discount rule saved.")
-            setRuleForm({ category: "", discountPercent: 75 })
+            setRuleForm({ category: "", discountPercent: "75" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -139,7 +141,7 @@ export default function AdminPricingPage() {
                         <input className="input w-full min-w-0" type="text" placeholder="Category" value={priceForm.category} onChange={(e) => setPriceForm({ ...priceForm, category: e.target.value })}></input>
                         <input className="input w-full min-w-0" type="text" placeholder="Product name (optional)" value={priceForm.productName} onChange={(e) => setPriceForm({ ...priceForm, productName: e.target.value })}></input>
                         <input className="input w-full min-w-0" type="text" placeholder="Unit, e.g. kg" value={priceForm.unit} onChange={(e) => setPriceForm({ ...priceForm, unit: e.target.value })}></input>
-                        <input className="input w-full min-w-0" type="number" min="0" step="0.01" placeholder="Market price" value={priceForm.marketPrice} onChange={(e) => setPriceForm({ ...priceForm, marketPrice: Number(e.target.value) })}></input>
+                        <input className="input w-full min-w-0" type="number" min="0" step="0.01" placeholder="Market price" value={priceForm.marketPrice} onChange={(e) => setPriceForm({ ...priceForm, marketPrice: e.target.value })}></input>
                     </div>
                     <button className="btn btn-primary" disabled={sending} onClick={addPrice}>Save price</button>
 
@@ -164,7 +166,7 @@ export default function AdminPricingPage() {
 
                     <div className="flex gap-2 mb-2">
                         <input className="input flex-1 min-w-0" type="text" placeholder="Category (empty = all)" value={ruleForm.category} onChange={(e) => setRuleForm({ ...ruleForm, category: e.target.value })}></input>
-                        <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: Number(e.target.value) })}></input>
+                        <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: e.target.value })}></input>
                         <span className="self-center">%</span>
                     </div>
                     <button className="btn btn-primary" disabled={sending} onClick={addRule}>Save rule</button>
