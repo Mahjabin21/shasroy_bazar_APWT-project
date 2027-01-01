@@ -199,9 +199,8 @@ export class AdminManagementService {
       }
     }
     product.listingStatus = newStatus;
-    if (reason !== null) {
-      product.reviewReason = reason;
-    }
+    // a restored listing has no reason, so the old one goes away
+    product.reviewReason = reason;
     product.reviewedAt = new Date();
     await this.productRepository.save(product);
     await this.notificationService.notifyMerchant(
@@ -209,6 +208,7 @@ export class AdminManagementService {
       `LISTING_${newStatus}`,
       'Listing status changed',
       `Your listing "${product.productName}" is now ${newStatus}.${reason ? ' Reason: ' + reason : ''}`,
+      listingId,
     );
     return {
       message: `Listing ${listingId} is now ${newStatus}`,

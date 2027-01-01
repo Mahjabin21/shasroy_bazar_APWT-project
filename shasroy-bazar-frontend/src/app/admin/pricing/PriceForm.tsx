@@ -120,7 +120,7 @@ export default function PriceForm({ picked, onSaved }: PriceFormProps) {
 
         }}>
             <h2 className="text-xl font-bold mb-1">Add one market price</h2>
-            <p className="text-[13px] text-muted mb-4">A new price for the same product replaces the last one.</p>
+            <p className="text-sm text-muted mb-4">A new price for the same product replaces the last one.</p>
 
             {(changes.length == 0) ? (<Message error={error} />) : (<></>)}
             {

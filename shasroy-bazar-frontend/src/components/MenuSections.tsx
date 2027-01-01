@@ -30,7 +30,7 @@ export default function MenuSections({ sections, activeHref, onPick }: MenuSecti
                     if (s.items.length == 1) {
                         return (
                             <Link key={s.title} href={s.items[0].href} onClick={onPick}
-                                className={((hasActive) ? "text-primary font-semibold" : "hover:text-primary") + " flex items-center h-14 text-[17px] uppercase tracking-wide"}>
+                                className={((hasActive) ? "text-primary font-semibold" : "hover:text-primary") + " flex items-center h-14 text-lg uppercase tracking-wide"}>
                                 {s.title}
                             </Link>
                         )
@@ -38,7 +38,7 @@ export default function MenuSections({ sections, activeHref, onPick }: MenuSecti
 
                     return (
                         <div key={s.title}>
-                            <button className={((hasActive) ? "text-primary font-semibold" : "hover:text-primary") + " w-full flex items-center justify-between h-14 text-left text-[17px] uppercase tracking-wide cursor-pointer"}
+                            <button className={((hasActive) ? "text-primary font-semibold" : "hover:text-primary") + " w-full flex items-center justify-between h-14 text-left text-lg uppercase tracking-wide cursor-pointer"}
                                 aria-expanded={isOpen} aria-controls={listId}
                                 onClick={() => setOpenSection((isOpen) ? "" : s.title)}>
                                 {s.title}

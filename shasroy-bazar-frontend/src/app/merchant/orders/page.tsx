@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import axios from "axios"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
@@ -49,6 +50,9 @@ function warning(current: string, next: string): string {
 
 
 export default function MerchantOrdersPage() {
+
+    // the order that a notification asks for; it can be behind another tile
+    const itemId = Number(useSearchParams().get("item"))
 
     const showToast = useToast()
     const { sending, error, send, clearError } = useSend()
@@ -109,6 +113,7 @@ export default function MerchantOrdersPage() {
 
     const statuses = groups.find((g) => g.label == group)?.statuses ?? []
     const shown = orders.filter((o) => statuses.includes(o.order_status))
+    const asked = orders.find((o) => o.order_id == itemId)
     // while the page asks if the merchant is sure, the error is shown in that window
     const pageError = (asking) ? "" : error
 
@@ -118,6 +123,15 @@ export default function MerchantOrdersPage() {
 
     return (
         <div>
+            {
+                (asked) ? (
+                    <button hidden data-item-open={asked.order_id} onClick={() => {
+                        setGroup(groups.find((g) => g.statuses.includes(asked.order_status))?.label ?? group)
+                        openOrder(asked.order_id)
+                    }}>Open order</button>
+                ) : (<></>)
+            }
+
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
                 {
                     groups.map((g) => (
@@ -125,7 +139,7 @@ export default function MerchantOrdersPage() {
                             className={(g.label == group)
                                 ? "text-left rounded-2xl border-2 border-primary bg-mint px-5 py-4 cursor-pointer"
                                 : "text-left rounded-2xl border border-line bg-surface px-5 py-4 hover:border-primary cursor-pointer"}>
-                            <span className={(g.label == group) ? "block text-[13px] font-semibold text-primary" : "block text-[13px] font-semibold text-muted"}>{g.label}</span>
+                            <span className={(g.label == group) ? "block text-sm font-semibold text-primary" : "block text-sm font-semibold text-muted"}>{g.label}</span>
                             <span className="block text-[28px] font-bold leading-tight">{(list.data) ? orders.filter((o) => g.statuses.includes(o.order_status)).length : "..."}</span>
                         </button>
                     ))
@@ -142,7 +156,7 @@ export default function MerchantOrdersPage() {
                         <tbody>
                             {
                                 shown.map((o) => (
-                                    <tr key={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openOrder(o.order_id)}>
+                                    <tr key={o.order_id} data-item={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openOrder(o.order_id)}>
                                         <td><button className="font-semibold py-2 cursor-pointer">#{o.order_id}</button></td>
                                         <td>Customer #{o.user_id}</td>
                                         <td>{o.items.length}</td>
@@ -176,7 +190,7 @@ export default function MerchantOrdersPage() {
                                             </div>
                                         ))
                                     }
-                                    <div className="flex justify-between px-4 py-3 text-[15px] font-semibold">
+                                    <div className="flex justify-between px-4 py-3 text-base font-semibold">
                                         <span>Total</span>
                                         <span>Tk {selected.total_amount}</span>
                                     </div>

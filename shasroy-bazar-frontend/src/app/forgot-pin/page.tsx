@@ -155,7 +155,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                             </>
                         ) : (!sent) ? (
                             <>
-                                <p className="text-[15px] text-muted mb-6">Enter your {(isMerchant) ? "store" : "mobile"} number. We send a code to the email {(isMerchant) ? "of the store owner" : "of your account"}.</p>
+                                <p className="text-base text-muted mb-6">Enter your {(isMerchant) ? "store" : "mobile"} number. We send a code to the email {(isMerchant) ? "of the store owner" : "of your account"}.</p>
 
                                 <form onSubmit={(e) => {
                                     e.preventDefault()
@@ -176,7 +176,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                             </>
                         ) : (
                             <>
-                                <p className="text-[15px] text-muted mb-6">
+                                <p className="text-base text-muted mb-6">
                                     If <strong className="text-ink">{formData.mobileNumber}</strong> has an account with an email, we sent a {sent.codeLength}-digit code to that email. It works for {Math.round(sent.expiresInSeconds / 60)} minutes. If you cannot find it, look in your spam folder.
                                 </p>
 
@@ -198,7 +198,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     <input className="input w-full" type="password" id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                         setFormData({ ...formData, pin: e.target.value })
                                     }}></input>
-                                    <span className="text-[13px] text-muted">{pinHint}</span>
+                                    <span className="text-sm text-muted">{pinHint}</span>
                                     <span className="error-text">{errorData.pin}</span>
 
                                     <label className="label mt-5" htmlFor="confirmPin">New {pinName} again</label>
@@ -227,7 +227,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                         )
                                     }
                                 </div>
-                                <p className="text-[13px] text-muted mt-5">No email in your account? Then no code can be sent. Please contact support.</p>
+                                <p className="text-sm text-muted mt-5">No email in your account? Then no code can be sent. Please contact support.</p>
                             </>
                         )
                     }

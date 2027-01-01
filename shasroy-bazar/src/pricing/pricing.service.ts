@@ -188,6 +188,7 @@ export class PricingService {
         'PRODUCT_PRICED',
         'Product has a price',
         `Your product listing "${listing.productName}" is no longer on hold. System price: Tk ${listing.systemPrice}. An administrator reviews it next.`,
+        listing.listingId,
       );
     }
     return { saved: result.saved, skipped: result.skipped, pricedListings: result.priced.length };

@@ -126,7 +126,7 @@ export default function AdminComplaintsPage() {
                         <tbody>
                             {
                                 shown.map((c) => (
-                                    <tr key={c.complaintId} className={(c.complaintId == selected?.complaintId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openComplaint(c.complaintId)}>
+                                    <tr key={c.complaintId} data-item={c.complaintId} data-item-open={c.complaintId} className={(c.complaintId == selected?.complaintId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openComplaint(c.complaintId)}>
                                         <td className="font-semibold">#C{c.complaintId}</td>
                                         <td className="whitespace-nowrap">{(c.submittedByMerchantId) ? "Merchant #" + c.submittedByMerchantId : "Customer #" + c.submittedByUserId}</td>
                                         <td><button className="text-left py-2 cursor-pointer">{c.subject}</button></td>
@@ -149,7 +149,7 @@ export default function AdminComplaintsPage() {
                             <div className="flex items-start justify-between mb-4">
                                 <div>
                                     <h2 className="text-xl font-bold">#C{selected.complaintId} · {selected.subject}</h2>
-                                    <p className="text-[13px] text-muted">{new Date(selected.createdAt).toLocaleString("en-GB")}</p>
+                                    <p className="text-sm text-muted">{new Date(selected.createdAt).toLocaleString("en-GB")}</p>
                                 </div>
                                 <StatusBadge status={selected.status} />
                             </div>

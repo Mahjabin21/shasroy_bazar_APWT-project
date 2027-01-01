@@ -45,7 +45,7 @@ export default function MerchantDashboard() {
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
                     <h2 className="text-[28px] font-bold leading-tight">Welcome back{(merchant) ? ", " + merchant.businessName : ""}</h2>
-                    <p className="text-[15px] text-muted">Here is how your store is doing.</p>
+                    <p className="text-base text-muted">Here is how your store is doing.</p>
                 </div>
                 <Link href="/merchant/products" className="btn btn-primary ml-auto">+ Add product</Link>
             </div>
@@ -76,7 +76,7 @@ export default function MerchantDashboard() {
                 <div className="card p-6">
                     <div className="flex items-center justify-between mb-2">
                         <h3 className="card-title">Recent orders</h3>
-                        <Link href="/merchant/orders" className="link text-[13px]">View all</Link>
+                        <Link href="/merchant/orders" className="link text-sm">View all</Link>
                     </div>
                     <ListState loading={ord.loading} error={ord.error} count={orders.length} emptyText="No orders yet." onRetry={ord.reload} />
                     {
@@ -84,7 +84,7 @@ export default function MerchantDashboard() {
                             <div key={o.order_id} className="flex items-center justify-between border-b border-line last:border-0 py-3">
                                 <div>
                                     <p className="font-semibold">#{o.order_id}</p>
-                                    <p className="text-[13px] text-muted">Pickup · {o.items.length} item(s) · Tk {o.total_amount}</p>
+                                    <p className="text-sm text-muted">Pickup · {o.items.length} item(s) · Tk {o.total_amount}</p>
                                 </div>
                                 <StatusBadge status={o.order_status} />
                             </div>
@@ -97,7 +97,7 @@ export default function MerchantDashboard() {
                 <div className="card p-6">
                     <div className="flex items-center justify-between mb-2">
                         <h3 className="card-title">Low stock alerts</h3>
-                        <Link href="/merchant/inventory" className="link text-[13px]">Inventory</Link>
+                        <Link href="/merchant/inventory" className="link text-sm">Inventory</Link>
                     </div>
                     <ListState loading={prod.loading} error={prod.error} count={lowStock.length} emptyText="Every product has enough stock." onRetry={prod.reload} />
                     {
@@ -113,7 +113,7 @@ export default function MerchantDashboard() {
                 <div className="card p-6">
                     <div className="flex items-center justify-between mb-2">
                         <h3 className="card-title">Near expiry</h3>
-                        <Link href="/merchant/expiry" className="link text-[13px]">Expiry</Link>
+                        <Link href="/merchant/expiry" className="link text-sm">Expiry</Link>
                     </div>
                     <ListState loading={prod.loading} error={prod.error} count={nearExpiry.length} emptyText="Nothing expires in the next 14 days." onRetry={prod.reload} />
                     {

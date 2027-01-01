@@ -69,7 +69,8 @@ export const adminMenu: MenuItem[] = [
 ]
 
 
-// The side menu shows the links in groups, like the customer menu
+// The side menu shows the links in groups, like the customer menu.
+// Notifications are not here: the bell at the top of every page opens them
 export type MenuSection = {
     title: string,
     items: MenuItem[],
@@ -81,7 +82,7 @@ function pick(menu: MenuItem[], hrefs: string[]): MenuItem[] {
 
 export const merchantSections: MenuSection[] = [
     { title: "Dashboard", items: pick(merchantMenu, ["/merchant"]) },
-    { title: "My store", items: pick(merchantMenu, ["/merchant/profile", "/notifications"]) },
+    { title: "My store", items: pick(merchantMenu, ["/merchant/profile"]) },
     { title: "Products", items: pick(merchantMenu, ["/merchant/products", "/merchant/inventory", "/merchant/expiry", "/merchant/pricing", "/merchant/bundles"]) },
     { title: "Sales", items: pick(merchantMenu, ["/merchant/orders", "/merchant/donations"]) },
     { title: "Help", items: pick(merchantMenu, ["/complaints"]) },
@@ -93,7 +94,7 @@ export const adminSections: MenuSection[] = [
     { title: "Verification", items: pick(adminMenu, ["/admin/users", "/admin/merchants", "/admin/organizations", "/admin/ekyc", "/admin/products", "/admin/advertisements"]) },
     { title: "Marketplace rules", items: pick(adminMenu, ["/admin/zones", "/admin/pricing", "/admin/purchase-limits", "/admin/expiry"]) },
     { title: "Orders and money", items: pick(adminMenu, ["/admin/orders", "/admin/payments", "/admin/refunds", "/admin/donations"]) },
-    { title: "Support", items: pick(adminMenu, ["/admin/complaints", "/notifications"]) },
+    { title: "Support", items: pick(adminMenu, ["/admin/complaints"]) },
 ]
 
 // Customer menu: a group with one link is shown as a plain link, like Home
@@ -102,6 +103,6 @@ export const customerSections: MenuSection[] = [
     { title: "Shop", items: pick([...userMenu, ...accountMenu], ["/customer/products", "/customer/bundles", "/customer/cart"]) },
     { title: "My orders", items: pick([...userMenu, ...accountMenu], ["/customer/orders", "/customer/payments", "/customer/refunds"]) },
     { title: "Give and grow", items: pick([...userMenu, ...accountMenu], ["/customer/donations", "/customer/organization", "/customer/advertisements", "/customer/become-merchant"]) },
-    { title: "My account", items: pick([...userMenu, ...accountMenu], ["/customer/zone", "/customer/ekyc", "/notifications"]) },
+    { title: "My account", items: pick([...userMenu, ...accountMenu], ["/customer/zone", "/customer/ekyc"]) },
     { title: "Help", items: pick(userMenu, ["/complaints"]) },
 ]

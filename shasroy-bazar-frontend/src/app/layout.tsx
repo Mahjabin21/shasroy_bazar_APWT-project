@@ -22,13 +22,13 @@ export const metadata: Metadata = {
   description: "Zone-based surplus food and medicine marketplace",
 };
 
-// Laptops and PCs: the pages are designed for a 1920 x 1080 screen.
-// On any other desktop size the whole page is scaled to fit the width,
-// so it looks the same everywhere. Tablets and phones keep their own layout.
+// Screens wider than 1920 px: the whole page is scaled up, so it fills the screen.
+// Smaller screens are never scaled down, because that makes the text too small to read.
+// There the pages use their own layout for that width.
 const fitScreen = `
 function fitScreen() {
     var width = window.innerWidth
-    var zoom = (width >= 1280) ? width / 1920 : 1
+    var zoom = Math.max(1, width / 1920)
     document.documentElement.style.zoom = String(zoom)
     // full-height pages divide by the zoom so they still fill the screen
     document.documentElement.style.setProperty("--zoom", String(zoom))

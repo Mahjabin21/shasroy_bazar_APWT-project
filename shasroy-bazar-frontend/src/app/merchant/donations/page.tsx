@@ -130,7 +130,7 @@ export default function MerchantDonationsPage() {
                         <tbody>
                             {
                                 donations.map((d) => (
-                                    <tr key={d.donation_id}>
+                                    <tr key={d.donation_id} data-item={d.donation_id}>
                                         <td className="font-semibold">#{d.donation_id}</td>
                                         <td className="font-semibold">{d.allocatedOrg?.org_name ?? "Not allocated yet"}</td>
                                         <td className="text-muted">{d.listing.productName} × {Number(d.quantity)} {d.listing.unit}</td>

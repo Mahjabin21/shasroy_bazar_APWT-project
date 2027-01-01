@@ -44,7 +44,7 @@ export default function Hero({ title, text, children }: HeroProps) {
                                 <div key={p.title} className="flex items-center gap-2.5">
                                     <span className="text-primary"><Icon name={p.icon} size={24} /></span>
                                     <span className="leading-tight">
-                                        <span className="block text-[13px] font-bold">{p.title}</span>
+                                        <span className="block text-sm font-bold">{p.title}</span>
                                         <span className="block text-xs text-muted">{p.text}</span>
                                     </span>
                                 </div>
