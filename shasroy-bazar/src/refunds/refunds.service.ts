@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 
 import { RefundEntity } from './entities/refund.entity.js';
 import { OrderEntity } from '../orders/entities/order.entity.js';
@@ -20,8 +20,7 @@ export class RefundsService {
   constructor(
     @InjectRepository(RefundEntity)
     private readonly refundRepo: Repository<RefundEntity>,
-    @InjectRepository(OrderEntity)
-    private readonly orderRepo: Repository<OrderEntity>,
+    private readonly dataSource: DataSource,
     private readonly notificationService: NotificationService,
   ) {}
 
@@ -30,64 +29,71 @@ export class RefundsService {
     dto: CreateRefundDto,
     userId: number,
   ): Promise<RefundEntity> {
-    const order = await this.orderRepo.findOne({
-      where: { order_id: dto.order_id },
-    });
-
-    if (!order) {
-      throw new NotFoundException(`Order with id ${dto.order_id} not found`);
-    }
-
-    // Verify order ownership using authenticated user ID
-    if (order.user_id !== userId) {
-      throw new BadRequestException(
-        "You cannot request a refund for another customer's order",
-      );
-    }
-
-    if (
-      order.order_status !== 'Picked Up' &&
-      order.order_status !== 'Cancelled'
-    ) {
-      throw new BadRequestException(
-        'Refund can only be requested for Picked Up or Cancelled orders',
-      );
-    }
-
-    // FR-52: only an order that was actually paid can be refunded
-    const paidPayment = await this.orderRepo.manager
-      .getRepository(PaymentEntity)
-      .findOne({
-        where: { order_id: dto.order_id, payment_status: 'Success' },
+    // The order row is locked, so two requests for one order go one by one
+    // and the second one finds the refund of the first.
+    const savedRefund = await this.dataSource.transaction(async (manager) => {
+      const refundRepo = manager.getRepository(RefundEntity);
+      const order = await manager.getRepository(OrderEntity).findOne({
+        where: { order_id: dto.order_id },
+        lock: { mode: 'pessimistic_write' },
       });
-    if (!paidPayment) {
-      throw new BadRequestException(
-        'This order has no successful payment, so there is nothing to refund',
-      );
-    }
 
-    const activeRefund = await this.refundRepo.findOne({
-      where: {
+      if (!order) {
+        throw new NotFoundException(`Order with id ${dto.order_id} not found`);
+      }
+
+      // Verify order ownership using authenticated user ID
+      if (order.user_id !== userId) {
+        throw new BadRequestException(
+          "You cannot request a refund for another customer's order",
+        );
+      }
+
+      if (
+        order.order_status !== 'Picked Up' &&
+        order.order_status !== 'Cancelled'
+      ) {
+        throw new BadRequestException(
+          'Refund can only be requested for Picked Up or Cancelled orders',
+        );
+      }
+
+      // FR-52: only an order that was actually paid can be refunded
+      const paidPayment = await manager
+        .getRepository(PaymentEntity)
+        .findOne({
+          where: { order_id: dto.order_id, payment_status: 'Success' },
+        });
+      if (!paidPayment) {
+        throw new BadRequestException(
+          'This order has no successful payment, so there is nothing to refund',
+        );
+      }
+
+      const activeRefund = await refundRepo.findOne({
+        where: {
+          order_id: dto.order_id,
+          refund_status: In(['Pending', 'Approved', 'Completed']),
+        },
+      });
+
+      if (activeRefund) {
+        throw new BadRequestException(
+          `A refund request already exists for order ${dto.order_id}`,
+        );
+      }
+
+      const refund = refundRepo.create({
         order_id: dto.order_id,
-        refund_status: In(['Pending', 'Approved', 'Completed']),
-      },
+        user_id: userId,
+        reason: dto.reason,
+        refund_amount: order.total_amount,
+        refund_status: 'Pending',
+      });
+
+      return refundRepo.save(refund);
     });
 
-    if (activeRefund) {
-      throw new BadRequestException(
-        `A refund request already exists for order ${dto.order_id}`,
-      );
-    }
-
-    const refund = this.refundRepo.create({
-      order_id: dto.order_id,
-      user_id: userId,
-      reason: dto.reason,
-      refund_amount: order.total_amount,
-      refund_status: 'Pending',
-    });
-
-    const savedRefund = await this.refundRepo.save(refund);
     await this.notificationService.notifyAdmins(
       'NEW_REFUND_REQUEST',
       'New refund request',
@@ -146,33 +152,45 @@ export class RefundsService {
     newStatus: string,
     adminNote?: string,
   ): Promise<string> {
-    const refund = await this.getRefundById(id);
-    if (refund.refund_status !== requiredStatus) {
-      throw new BadRequestException(
-        `Refund ${id} is ${refund.refund_status}, only ${requiredStatus} refunds can be marked ${newStatus}`,
-      );
-    }
-
-    refund.refund_status = newStatus;
-    refund.processed_at = new Date();
-
-    if (adminNote) {
-      refund.admin_note = adminNote;
-    }
-
-    await this.refundRepo.save(refund);
-
-    // FR-52: a completed refund is reflected on the payment record
-    if (newStatus === 'Completed') {
-      const paymentRepo = this.orderRepo.manager.getRepository(PaymentEntity);
-      const payment = await paymentRepo.findOne({
-        where: { order_id: refund.order_id, payment_status: 'Success' },
+    // The refund row is locked, so approve and reject at the same moment
+    // cannot both count. The payment changes together with the refund.
+    const refund = await this.dataSource.transaction(async (manager) => {
+      const refund = await manager.getRepository(RefundEntity).findOne({
+        where: { refund_id: id },
+        lock: { mode: 'pessimistic_write' },
       });
-      if (payment) {
-        payment.payment_status = 'Refunded';
-        await paymentRepo.save(payment);
+      if (!refund) {
+        throw new NotFoundException(`Refund with id ${id} not found`);
       }
-    }
+      if (refund.refund_status !== requiredStatus) {
+        throw new BadRequestException(
+          `Refund ${id} is ${refund.refund_status}, only ${requiredStatus} refunds can be marked ${newStatus}`,
+        );
+      }
+
+      refund.refund_status = newStatus;
+      refund.processed_at = new Date();
+
+      if (adminNote) {
+        refund.admin_note = adminNote;
+      }
+
+      await manager.save(refund);
+
+      // FR-52: a completed refund is reflected on the payment record
+      if (newStatus === 'Completed') {
+        const paymentRepo = manager.getRepository(PaymentEntity);
+        const payment = await paymentRepo.findOne({
+          where: { order_id: refund.order_id, payment_status: 'Success' },
+        });
+        if (payment) {
+          payment.payment_status = 'Refunded';
+          await paymentRepo.save(payment);
+        }
+      }
+
+      return refund;
+    });
 
     await this.notificationService.notifyUser(
       refund.user_id,

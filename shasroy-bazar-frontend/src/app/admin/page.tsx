@@ -3,8 +3,8 @@ import Link from "next/link"
 import { cookies } from "next/headers"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Report, total } from "@/lib/report"
-import { Merchant, Order, Organization, Advertisement, Product, ProductSearchResult } from "@/lib/types"
-import { isPaid, perDay, sumBy } from "@/lib/chartData"
+import { Merchant, Order, Organization, Advertisement, Product, Payment, ProductSearchResult } from "@/lib/types"
+import { paidOrders, perDay, sumBy } from "@/lib/chartData"
 import { daysLeft } from "@/lib/dates"
 import StatCard from "@/components/StatCard"
 import BarChart from "@/components/BarChart"
@@ -43,7 +43,9 @@ export default async function AdminDashboard() {
     let organizations: Organization[] = []
     let ads: Advertisement[] = []
     let orders: Order[] = []
+    let payments: Payment[] = []
     let products: Product[] = []
+    let productCount: number = 0
     let error: string = ""
 
     try {
@@ -65,8 +67,13 @@ export default async function AdminDashboard() {
         const all = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = all.data
 
-        const p = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100 } })
+        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
+        payments = pay.data.payments
+
+        // the backend sends at most 100 products, so ask for the ones that expire first
+        const p = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100, sortBy: "expiryDate", sortOrder: "ASC" } })
         products = p.data.items
+        productCount = p.data.pagination.total
     }
     catch (err) {
         error = getErrorMessage(err)
@@ -93,8 +100,10 @@ export default async function AdminDashboard() {
     // every order status in the order it happens, also when it is 0
     const orderStatuses = ["Pending Payment", "Confirmed", "Preparing", "Ready for Pickup", "Picked Up", "Cancelled", "No Show"]
 
+    const paid = paidOrders(orders, payments)
+
     // the 6 products that sold the most units
-    const topProducts = sumBy(orders.filter(isPaid).flatMap((o) => o.items).map((i) => ({ label: i.item_name ?? "Unknown", value: i.quantity }))).slice(0, 6)
+    const topProducts = sumBy(paid.flatMap((o) => o.items).map((i) => ({ label: i.item_name ?? "Unknown", value: i.quantity }))).slice(0, 6)
 
     // one dot for each live product
     const dots = products.map((p) => ({ name: p.productName, x: Math.max(daysLeft(p.expiryDate), 0), y: Number(p.quantityAvailable), urgent: daysLeft(p.expiryDate) <= 14 }))
@@ -114,7 +123,7 @@ export default async function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
                     <h2 className="text-[28px] font-bold leading-tight">Welcome back, Admin</h2>
-                    <p className="text-[15px] text-muted">{waiting} verification(s) are waiting for your review.</p>
+                    {(error) ? (<></>) : (<p className="text-[15px] text-muted">{waiting} verification(s) are waiting for your review.</p>)}
                 </div>
                 <Link href="/admin/reports" className="btn btn-primary ml-auto">View report</Link>
             </div>
@@ -122,7 +131,8 @@ export default async function AdminDashboard() {
             <Message error={error} />
 
             {
-                (report) ? (
+                // after an error some numbers are missing, and a wrong 0 is worse than no number
+                (report && !error) ? (
                     <>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-5 mb-6">
                             <StatCard label="Total users" value={total(report.users.byAccountStatus)} />
@@ -133,13 +143,13 @@ export default async function AdminDashboard() {
                         </div>
 
                         <div className="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-5 mb-5">
-                            <LineChart title="Sales per day" text="Last 14 days, in Tk, before refunds. Move over the line to see a day." unit="Tk" points={perDay(orders, 14, "sales")} />
+                            <LineChart title="Sales per day" text="Last 14 days, in Tk, after refunds. Move over the line to see a day." unit="Tk" points={perDay(paid, 14, "sales")} />
                             <Bars title="Waiting for you" text="Click a row to open the page" bars={queue} />
                         </div>
 
                         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-5">
                             <BarChart title="Orders per day" text="Last 14 days" bars={perDay(orders, 14, "orders")} />
-                            <ScatterChart title="Stock and expiry" text="One dot is one live product. Red dots high up are most likely to be wasted."
+                            <ScatterChart title="Stock and expiry" text={((productCount > products.length) ? "The " + products.length + " live products that expire first, of " + productCount + "." : "One dot is one live product.") + " Red dots high up are most likely to be wasted."}
                                 xName="Days until expiry" yName="Units in stock" urgentName="14 days or less" normalName="More than 14 days" dots={dots} />
                         </div>
 

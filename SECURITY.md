@@ -38,17 +38,40 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
+## Admin pages: attacks we tried
+
+Each one has a test in `test/admin-pages.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| An administrator reads a customer's pickup code from the order list and collects the order | The code is removed from every order an administrator can read. Only the customer gets it |
+| Open orders, refunds, payments, limits or reports without a login, or as a customer | Refused by the login and role guards |
+| Save a purchase limit for one product 8 times at once (most got a server error) | The product row is locked, so there is one limit and no error |
+| Send a limit or a product id that is too large for the database | Refused by the DTO before the database is used |
+
 ## Orders: attacks we tried
 
-Each one has a test in `test/last-unit.e2e-spec.ts`.
+Each one has a test in `test/last-unit.e2e-spec.ts`. The purchase limit has its own file, `test/purchase-limit.e2e-spec.ts`.
 
 | Attack | Protection |
 | --- | --- |
 | 2 or 20 customers order the last unit at the same moment | The product row is locked, so the orders go one by one. One order, the others see "Insufficient stock" |
 | One customer sends the same order 10 times at once | The same lock: only as many orders as there is stock |
 | The last unit is ordered alone and inside a bundle | Bundles lock their products too. A refused order keeps nothing |
+| One customer sends many orders at once to buy more than the purchase limit, alone or inside bundles | The limit is checked and counted while the product is locked, in the same transaction as the order |
 | Orders with the same products in opposite order (they blocked each other, and most got a server error) | Bundles and products are always locked from the lowest id |
 | Cancel, late payment and the clean-up of unpaid orders at the same moment | The order row is locked, so the stock goes back only once |
+
+## Refunds and wrong input: attacks we tried
+
+Each one has a test in `test/refunds.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Ask 6 times at once for a refund of one order | The order row is locked, so there is one refund. The others see "A refund request already exists" |
+| Approve and reject one refund at the same moment | The refund row is locked. The first decision counts, and the customer gets one notification |
+| Ask for, read or approve someone else's refund | The customer comes from the login token, and only an administrator decides |
+| Send ids that are too large, negative, or not a number in an order or a refund | Refused by the DTO before the database is used |
 
 ## Merchant login: attacks we tried
 
@@ -87,6 +110,17 @@ Each one has a test in `test/pin-reset.e2e-spec.ts`.
 | Keep using a stolen login after the PIN is changed | Every login from before the change ends |
 | Fill a person's inbox | 60 seconds between codes, 3 an hour for one number, a limit for each IP address |
 | Read codes from the database | Only a hash made with the server's secret is stored |
+
+## Payments: attacks we tried
+
+Each one has a test in `test/payments.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Pay for an old order after the store is suspended or its owner is blocked (nobody could hand it over) | The store is checked before every payment. Money that is already on its way is saved as "Needs Refund" |
+| Send the same payment request 5 times at once | The order row is locked first, so there is one payment, and every request gets the same answer |
+| Send 5 different payments for one order at once | The same lock: one is accepted, the others are refused |
+| Pay someone else's order, or reuse the reference of their payment | The order is found only together with the customer from the login token |
 
 ## Known risks
 

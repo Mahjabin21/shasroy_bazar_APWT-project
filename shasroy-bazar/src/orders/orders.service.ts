@@ -76,7 +76,6 @@ export class OrdersService {
       throw new BadRequestException('At least one order item is required');
     }
 
-    // FR-34: Check purchase limits for products and bundle components.
     // FR-02: only eKYC-verified customers can purchase
     // FR-06 / FR-07: orders are placed in the customer's selected zone
     const customer = await this.dataSource.getRepository(User).findOne({
@@ -102,9 +101,7 @@ export class OrdersService {
       );
     }
 
-    await this.purchaseLimitsService.checkPurchaseLimits(userId, dto.items);
-
-    const savedOrderResult = await this.dataSource.transaction(
+    return this.dataSource.transaction(
       async (manager) => {
         const productRepo = manager.getRepository(Product);
         const bundleRepo = manager.getRepository(ProductBundle);
@@ -258,6 +255,10 @@ export class OrdersService {
           order: { listingId: 'ASC' },
           lock: { mode: 'pessimistic_write' },
         });
+
+        // FR-34: Check purchase limits for products and bundle components.
+        // The products are locked now, so orders sent together cannot pass the limit.
+        await this.purchaseLimitsService.checkPurchaseLimits(manager, userId, dto.items);
 
         // Process each order item.
         for (const item of dto.items) {
@@ -456,6 +457,9 @@ export class OrdersService {
 
         await itemRepo.save(savedOrderItems);
 
+        // FR-35: count the purchase together with the order, or not at all.
+        await this.purchaseLimitsService.recordPurchases(manager, userId, dto.items);
+
         // FR-71: Notify customer and merchant that an order was placed.
         const notificationRepo = manager.getRepository(Notification);
 
@@ -497,11 +501,6 @@ export class OrdersService {
         });
       },
     );
-
-    // Record purchase quantities after successful order creation.
-    await this.purchaseLimitsService.recordPurchases(userId, dto.items);
-
-    return savedOrderResult;
   }
 
   // 2. Get all orders
