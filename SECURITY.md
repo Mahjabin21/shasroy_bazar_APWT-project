@@ -100,6 +100,20 @@ PINs from before the 6-digit rule still work until the person changes them.
 | No security headers (for example with `helmet`) | Low | Hosting task (S15) |
 | `npm audit`: `mysql2` (high, installed but not used, we use PostgreSQL) and `axios` (moderate) | Low | Separate Pull Request |
 
+## Market prices: attacks we tried
+
+Each one has a test in `test/market-prices.e2e-spec.ts` or `src/pricing/price-list.spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| A merchant raises the selling price with a high price of their own | That price is never used. Without an MRP or a market price the listing waits, and it cannot be approved |
+| A merchant changes the MRP after the review | The MRP cannot be edited. The admin compares it with its photo before approving |
+| Add or import prices as a customer, as a merchant or without a login | Refused by the login and role guards |
+| Import a file with wrong prices, SQL, HTML or thousands of lines | Every line is checked, 500 lines at most, and one wrong line refuses the whole file |
+| A typing mistake makes a price 10 times higher | A change of more than 30% must be confirmed, and the backend checks it, not only the page |
+| Confirm a change after another admin changed the price | The confirmation holds the last price that the admin saw, so it is asked again |
+| Several admins save prices at once, or a listing is added at the same moment | They wait for each other: one active price, and no listing is forgotten on hold |
+
 ## When hosted
 
 - `NODE_ENV=production`, a new long `JWT_SECRET` and the four `EMAILJS_` settings
