@@ -6,7 +6,9 @@ import { ProductBundle } from '../bundles/entities/product-bundle.entity.js';
 import { BundleItem } from '../bundles/entities/bundle-item.entity.js';
 import { Notification } from '../notification/entities/notification.entity.js';
 import { User } from '../users/entities/user.entity.js';
+import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
+import { openStore } from '../common/open-store.js';
 
 // The merchant who owns an order (all items of one order belong to one
 // merchant - enforced when the order is placed).
@@ -33,6 +35,20 @@ export async function getOrderMerchantId(
     }
   }
   return null;
+}
+
+// FR-13: a suspended store, or a store whose owner is blocked, can no longer
+// hand over an order, so the customer must not pay for it.
+export async function isOrderStoreOpen(
+  manager: EntityManager,
+  orderId: number,
+): Promise<boolean> {
+  const merchantId = await getOrderMerchantId(manager, orderId);
+  if (merchantId === null) return false;
+
+  return manager
+    .getRepository(Merchant)
+    .exists({ where: { merchantId, ...openStore } });
 }
 
 // FR-18: return the reserved quantity of an order to available stock and
@@ -113,6 +129,14 @@ export async function releaseExpiredReservation(
       relatedOrderId: order.order_id,
     }),
   );
+}
+
+// FR-44: only the customer may see the pickup code, not an administrator.
+export function hidePickupCodes(orders: OrderEntity[]): OrderEntity[] {
+  for (const order of orders) {
+    order.pickup_code = null;
+  }
+  return orders;
 }
 
 // Fill in the product or bundle name of every order item, so that the

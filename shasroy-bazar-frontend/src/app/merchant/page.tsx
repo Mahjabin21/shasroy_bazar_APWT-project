@@ -1,44 +1,32 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import axios from "axios"
 import Link from "next/link"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import useFetch from "@/hooks/useFetch"
 import { Merchant, Order, Product } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
 import SalesChart from "@/components/SalesChart"
 import DaysLeft from "@/components/DaysLeft"
+import ListState from "@/components/ListState"
 import { daysLeft } from "@/lib/dates"
 
 
 export default function MerchantDashboard() {
 
-    let [merchant, setMerchant] = useState<Merchant | null>(null)
-    let [products, setProducts] = useState<Product[]>([])
-    let [orders, setOrders] = useState<Order[]>([])
-    let [error, setError] = useState<string>("")
+    // three separate requests: when one fails, the other parts of the page still work
+    const profile = useFetch<{ merchant: Merchant }>("/merchants/profile")
+    const prod = useFetch<Product[]>("/products/my")
+    const ord = useFetch<Order[]>("/orders/merchant/my")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const profile = await axios.get<{ merchant: Merchant }>(API_URL + "/merchants/profile", authHeader())
-                setMerchant(profile.data.merchant)
+    const merchant = profile.data?.merchant
+    const orders = ord.data ?? []
 
-                const prod = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(prod.data)
+    // a removed product is no longer sold, so it needs no stock or expiry alert
+    const products = (prod.data ?? []).filter((p) => p.listingStatus != "REMOVED")
 
-                const ord = await axios.get<Order[]>(API_URL + "/orders/merchant/my", authHeader())
-                setOrders(ord.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [])
+    // a number that is not loaded is shown as "...", because 0 would be wrong
+    const show = (data: unknown, value: string | number) => (data) ? value : "..."
 
     // money the store has earned: paid orders that were not cancelled
     const paid = orders.filter((o) => ["Confirmed", "Preparing", "Ready for Pickup", "Picked Up"].includes(o.order_status))
@@ -50,21 +38,21 @@ export default function MerchantDashboard() {
 
     return (
         <div>
-            <Message error={error} />
+            <Message error={profile.error} />
 
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
-                    <h2 className="text-[28px] font-bold leading-tight">Welcome back, {merchant?.businessName}</h2>
+                    <h2 className="text-[28px] font-bold leading-tight">Welcome back{(merchant) ? ", " + merchant.businessName : ""}</h2>
                     <p className="text-base text-muted">Here is how your store is doing.</p>
                 </div>
                 <Link href="/merchant/products" className="btn btn-primary ml-auto">+ Add product</Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
-                <StatCard label="Total products" value={products.length} />
-                <StatCard label="Total orders" value={orders.length} />
-                <StatCard label="Total sales" value={"Tk " + sales.toFixed(2)} color="gold" note="Before refunds" />
-                <StatCard label="Low stock items" value={lowStock.length} />
+                <StatCard label="Total products" value={show(prod.data, products.length)} />
+                <StatCard label="Total orders" value={show(ord.data, orders.length)} />
+                <StatCard label="Total sales" value={show(ord.data, "Tk " + sales.toFixed(2))} color="gold" note="Before refunds" />
+                <StatCard label="Low stock items" value={show(prod.data, lowStock.length)} />
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-6">
@@ -81,7 +69,7 @@ export default function MerchantDashboard() {
                         <h3 className="card-title">Recent orders</h3>
                         <Link href="/merchant/orders" className="link text-sm">View all</Link>
                     </div>
-                    {(orders.length == 0) ? (<p className="text-muted">No orders yet.</p>) : (<></>)}
+                    <ListState loading={ord.loading} error={ord.error} count={orders.length} emptyText="No orders yet." onRetry={ord.reload} />
                     {
                         orders.slice(0, 4).map((o) => (
                             <div key={o.order_id} className="flex items-center justify-between border-b border-line last:border-0 py-3">
@@ -102,7 +90,7 @@ export default function MerchantDashboard() {
                         <h3 className="card-title">Low stock alerts</h3>
                         <Link href="/merchant/inventory" className="link text-sm">Inventory</Link>
                     </div>
-                    {(lowStock.length == 0) ? (<p className="text-muted">Every product has enough stock.</p>) : (<></>)}
+                    <ListState loading={prod.loading} error={prod.error} count={lowStock.length} emptyText="Every product has enough stock." onRetry={prod.reload} />
                     {
                         lowStock.slice(0, 4).map((p) => (
                             <div key={p.listingId} className="flex justify-between border-b border-line last:border-0 py-3">
@@ -118,7 +106,7 @@ export default function MerchantDashboard() {
                         <h3 className="card-title">Near expiry</h3>
                         <Link href="/merchant/expiry" className="link text-sm">Expiry</Link>
                     </div>
-                    {(nearExpiry.length == 0) ? (<p className="text-muted">Nothing expires in the next 14 days.</p>) : (<></>)}
+                    <ListState loading={prod.loading} error={prod.error} count={nearExpiry.length} emptyText="Nothing expires in the next 14 days." onRetry={prod.reload} />
                     {
                         nearExpiry.slice(0, 4).map((p) => (
                             <div key={p.listingId} className="flex justify-between items-center border-b border-line last:border-0 py-3">

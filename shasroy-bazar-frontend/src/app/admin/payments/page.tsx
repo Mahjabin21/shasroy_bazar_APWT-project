@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { useState } from "react"
 import { Payment } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
-import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import Pagination from "@/components/Pagination"
+import useFetch from "@/hooks/useFetch"
+import usePages from "@/hooks/usePages"
 import Bars from "@/components/Bars"
 import PieChart from "@/components/PieChart"
 
@@ -25,43 +26,28 @@ export type Channel = {
 
 export default function AdminPaymentsPage() {
 
-    let [payments, setPayments] = useState<AdminPayment[]>([])
-    let [channels, setChannels] = useState<Channel[]>([])
-    let [note, setNote] = useState<string>("")
     let [status, setStatus] = useState<string>("")
     let [method, setMethod] = useState<string>("")
-    let [error, setError] = useState<string>("")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const params: Record<string, string> = {}
-                if (status) params.status = status
-                if (method) params.method = method
+    const params: Record<string, string> = {}
+    if (status) params.status = status
+    if (method) params.method = method
 
-                const res = await axios.get<{ payments: AdminPayment[] }>(API_URL + "/administrator/payments", { ...authHeader(), params: params })
-                setPayments(res.data.payments)
+    const list = useFetch<{ payments: AdminPayment[] }>("/administrator/payments", params)
+    const channelList = useFetch<{ note: string, channels: Channel[] }>("/administrator/payments/channels")
 
-                const ch = await axios.get<{ note: string, channels: Channel[] }>(API_URL + "/administrator/payments/channels", authHeader())
-                setChannels(ch.data.channels)
-                setNote(ch.data.note)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [status, method])
+    const payments = list.data?.payments ?? []
+    const channels = channelList.data?.channels ?? []
+    const { shown, page, totalPages, setPage } = usePages(payments, 20)
 
     const needsRefund = channels.reduce((sum, c) => sum + c.orderPayments.needs_refund, 0)
 
 
     return (
         <div>
-            <p className="text-muted mb-6">{note}</p>
+            <p className="text-muted mb-6">{channelList.data?.note}</p>
 
-            <Message error={error} />
+            <ListState loading={channelList.loading} error={channelList.error} count={channels.length} emptyText="No payment channels." onRetry={channelList.reload} />
 
             {
                 (needsRefund > 0) ? (
@@ -70,6 +56,7 @@ export default function AdminPaymentsPage() {
                         <button type="button" className="btn btn-primary" onClick={() => {
                             setMethod("")
                             setStatus("Needs Refund")
+                            setPage(1)
                             document.getElementById("order-payments")?.scrollIntoView()
                         }}>Show</button>
                     </div>
@@ -93,21 +80,25 @@ export default function AdminPaymentsPage() {
                 }
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-8">
-                <Bars title="Payments by method" text="Order payment attempts" bars={channels.map((c) => ({ label: c.paymentMethod, value: c.orderPayments.total }))} />
-                <PieChart title="Payment results" counts={{
-                    success: channels.reduce((sum, c) => sum + c.orderPayments.success, 0),
-                    failed: channels.reduce((sum, c) => sum + c.orderPayments.failed, 0),
-                    cancelled: channels.reduce((sum, c) => sum + c.orderPayments.cancelled, 0),
-                    refunded: channels.reduce((sum, c) => sum + c.orderPayments.refunded, 0),
-                    needs_refund: needsRefund,
-                    pending: channels.reduce((sum, c) => sum + c.orderPayments.pending + c.orderPayments.under_review, 0),
-                }} />
-            </div>
+            {
+                (channels.length > 0) ? (
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-8">
+                        <Bars title="Payments by method" text="Order payment attempts" bars={channels.map((c) => ({ label: c.paymentMethod, value: c.orderPayments.total }))} />
+                        <PieChart title="Payment results" counts={{
+                            success: channels.reduce((sum, c) => sum + c.orderPayments.success, 0),
+                            failed: channels.reduce((sum, c) => sum + c.orderPayments.failed, 0),
+                            cancelled: channels.reduce((sum, c) => sum + c.orderPayments.cancelled, 0),
+                            refunded: channels.reduce((sum, c) => sum + c.orderPayments.refunded, 0),
+                            needs_refund: needsRefund,
+                            pending: channels.reduce((sum, c) => sum + c.orderPayments.pending + c.orderPayments.under_review, 0),
+                        }} />
+                    </div>
+                ) : (<></>)
+            }
 
             <div id="order-payments" className="flex flex-wrap items-center gap-3 mb-3">
                 <h2 className="text-xl font-bold">Order payments ({payments.length})</h2>
-                <select className="input ml-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <select className="input ml-auto" aria-label="Payment status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
                     <option value="">All statuses</option>
                     <option value="Success">Success</option>
                     <option value="Failed">Failed</option>
@@ -117,7 +108,7 @@ export default function AdminPaymentsPage() {
                     <option value="Pending">Pending</option>
                     <option value="Under Review">Under review</option>
                 </select>
-                <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
+                <select className="input" aria-label="Payment method" value={method} onChange={(e) => { setMethod(e.target.value); setPage(1) }}>
                     <option value="">All methods</option>
                     <option>SSLCommerz</option>
                     <option>bKash</option>
@@ -134,7 +125,7 @@ export default function AdminPaymentsPage() {
                     </thead>
                     <tbody>
                         {
-                            payments.map((p) => (
+                            shown.map((p) => (
                                 <tr key={p.payment_id}>
                                     <td>#{p.payment_id}</td>
                                     <td>#{p.order_id}</td>
@@ -149,6 +140,11 @@ export default function AdminPaymentsPage() {
                         }
                     </tbody>
                 </table>
+                <ListState loading={list.loading} error={list.error} count={payments.length} emptyText="No payments match." onRetry={list.reload} />
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                    <p className="text-muted">Showing {shown.length} of {payments.length}</p>
+                    <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+                </div>
             </div>
         </div>
     )

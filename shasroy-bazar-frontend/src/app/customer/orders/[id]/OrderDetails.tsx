@@ -5,7 +5,8 @@ import axios from "axios"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
-import { Order, Payment, PickupInfo } from "@/lib/types"
+import useSend from "@/hooks/useSend"
+import { Order, Payment, PickupInfo, Refund } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import OrderSteps from "@/components/OrderSteps"
 import CheckoutSteps from "@/components/CheckoutSteps"
@@ -29,8 +30,11 @@ export default function OrderDetails() {
     let [pickup, setPickup] = useState<PickupInfo | null>(null)
     let [payments, setPayments] = useState<Payment[]>([])
 
+    let [refunds, setRefunds] = useState<Refund[]>([])
     let [refundReason, setRefundReason] = useState<string>("")
     let [refundError, setRefundError] = useState<string>("")
+
+    const { sending, error: sendError, send } = useSend()
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -46,6 +50,9 @@ export default function OrderDetails() {
 
                 const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/payments/orders/" + orderId, authHeader())
                 setPayments(pay.data.payments)
+
+                const ref = await axios.get<Refund[]>(API_URL + "/refunds/user/" + res.data.user_id, authHeader())
+                setRefunds(ref.data.filter((r) => r.order_id == res.data.order_id))
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -61,7 +68,6 @@ export default function OrderDetails() {
 
     async function requestRefund() {
         setSuccess("")
-        setError("")
 
         if (refundReason.trim().length < 5) {
             setRefundError("Reason must be at least 5 characters")
@@ -69,18 +75,20 @@ export default function OrderDetails() {
         }
         setRefundError("")
 
-        try {
-            await axios.post(API_URL + "/refunds/request-refund", { order_id: Number(orderId), reason: refundReason.trim() }, authHeader())
+        await send(async () => {
+            const res = await axios.post<Refund>(API_URL + "/refunds/request-refund", { order_id: Number(orderId), reason: refundReason.trim() }, authHeader())
+            setRefunds([res.data, ...refunds])
             setSuccess("Refund requested. You can follow it on the Refunds page.")
             setRefundReason("")
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+        })
     }
 
     const canPay = (order != null && order.order_status == "Pending Payment")
-    const canRefund = (order != null && (order.order_status == "Picked Up" || order.order_status == "Cancelled"))
+
+    // the same rules as the backend: paid, finished, and no other refund open or done
+    const isFinished = (order != null && (order.order_status == "Picked Up" || order.order_status == "Cancelled"))
+    const isPaid = payments.some((p) => p.payment_status == "Success")
+    const canRefund = (isFinished && isPaid && refunds.every((r) => r.refund_status == "Rejected"))
 
 
     return (
@@ -115,7 +123,7 @@ export default function OrderDetails() {
             <Message success={success} error={error} />
 
             {
-                (order == null) ? (<p className="mt-4">Loading order...</p>) : (
+                (order == null) ? ((error) ? (<></>) : (<p className="mt-4">Loading order...</p>)) : (
                     <div className="grid grid-cols-1 xl:grid-cols-[1fr_440px] gap-5 mt-4 items-start">
 
                         <div className="card">
@@ -163,14 +171,28 @@ export default function OrderDetails() {
                                 }
 
                                 {
+                                    refunds.map((r) => (
+                                        <div key={r.refund_id} className="mt-5 border-t border-line pt-5">
+                                            <div className="flex justify-between items-center">
+                                                <h2 className="text-base font-bold">Refund #{r.refund_id} · ৳{r.refund_amount}</h2>
+                                                <StatusBadge status={r.refund_status} />
+                                            </div>
+                                            <p className="text-muted mt-1 break-words">Reason: {r.reason}</p>
+                                            {(r.admin_note) ? (<p className="text-muted break-words">Admin note: {r.admin_note}</p>) : (<></>)}
+                                        </div>
+                                    ))
+                                }
+
+                                {
                                     (canRefund) ? (
                                         <div className="mt-5 border-t border-line pt-5">
                                             <h2 className="text-base font-bold mb-2">Request a refund</h2>
-                                            <textarea className="input w-full" rows={3} placeholder="Why do you need a refund?" value={refundReason} onChange={(e) => {
+                                            <textarea className="input w-full" rows={3} maxLength={500} aria-label="Reason for the refund" placeholder="Why do you need a refund?" value={refundReason} onChange={(e) => {
                                                 setRefundReason(e.target.value)
                                             }}></textarea>
                                             <span className="error-text">{refundError}</span>
-                                            <button className="btn btn-gold mt-2" onClick={requestRefund}>Request refund</button>
+                                            <Message error={sendError} />
+                                            <button className="btn btn-gold mt-2" disabled={sending} onClick={requestRefund}>{(sending) ? "Sending..." : "Request refund"}</button>
                                         </div>
                                     ) : (<></>)
                                 }
