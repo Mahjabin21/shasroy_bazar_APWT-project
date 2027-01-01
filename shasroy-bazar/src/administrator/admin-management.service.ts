@@ -199,9 +199,8 @@ export class AdminManagementService {
       }
     }
     product.listingStatus = newStatus;
-    if (reason !== null) {
-      product.reviewReason = reason;
-    }
+    // a restored listing has no reason, so the old one goes away
+    product.reviewReason = reason;
     product.reviewedAt = new Date();
     await this.productRepository.save(product);
     await this.notificationService.notifyMerchant(

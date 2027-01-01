@@ -75,7 +75,7 @@ export default function InventoryPage() {
         setSuccess("")
         setError("")
 
-        if (!(quantity > 0)) {
+        if (quantity <= 0) {
             setStockError("Quantity must be more than 0")
             return
         }
@@ -172,7 +172,7 @@ export default function InventoryPage() {
                                 </div>
 
                                 <label className="label">Quantity</label>
-                                <input className="input w-full" type="number" min="0" step="0.01" placeholder="e.g. 10" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}></input>
+                                <input className="input w-full" type="number" min="0" step="0.01" placeholder="0" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}></input>
                                 <span className="error-text">{stockError}</span>
 
                                 <label className="label mt-4">Reason</label>

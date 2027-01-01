@@ -20,7 +20,7 @@ export type DiscountRule = {
 
 export type RuleForm = {
     category: string,
-    discountPercent: number,
+    discountPercent: string,
 }
 
 
@@ -38,7 +38,10 @@ export default function AdminPricingPage() {
     let [defaultPercent, setDefaultPercent] = useState<number>(0)
     let [reload, setReload] = useState<number>(0)
 
-    let [ruleForm, setRuleForm] = useState<RuleForm>({ category: "", discountPercent: 75 })
+    let [ruleForm, setRuleForm] = useState<RuleForm>({
+    category: "",
+    discountPercent: "75"
+})
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -75,19 +78,21 @@ export default function AdminPricingPage() {
         setSuccess("")
         setError("")
 
-        if (ruleForm.discountPercent < 70 || ruleForm.discountPercent > 80) {
+        const discount = Number(ruleForm.discountPercent)
+
+        if (discount < 70 || discount > 80) {
             setError("The discount must be between 70% and 80%.")
             return
         }
 
-        const body: Record<string, string | number> = { discountPercent: ruleForm.discountPercent }
+        const body: Record<string, string | number> = { discountPercent: discount }
         if (ruleForm.category.trim()) body.category = ruleForm.category.trim()
         setSending(true)
 
         try {
             await axios.post(API_URL + "/pricing/discount-rules", body, authHeader())
             setSuccess("Discount rule saved.")
-            setRuleForm({ category: "", discountPercent: 75 })
+            setRuleForm({ category: "", discountPercent: "75" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -124,7 +129,7 @@ export default function AdminPricingPage() {
 
                         <div className="flex gap-2 mb-2">
                             <input className="input flex-1 min-w-0" type="text" placeholder="Category (empty = all)" value={ruleForm.category} onChange={(e) => setRuleForm({ ...ruleForm, category: e.target.value })}></input>
-                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent || ""} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: Number(e.target.value) })}></input>
+                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: e.target.value })}></input>
                             <span className="self-center">%</span>
                         </div>
                         <button className="btn btn-primary" disabled={sending} onClick={addRule}>Save rule</button>
