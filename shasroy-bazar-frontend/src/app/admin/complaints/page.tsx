@@ -149,7 +149,7 @@ export default function AdminComplaintsPage() {
                             <div className="flex items-start justify-between mb-4">
                                 <div>
                                     <h2 className="text-xl font-bold">#C{selected.complaintId} · {selected.subject}</h2>
-                                    <p className="text-[13px] text-muted">{new Date(selected.createdAt).toLocaleString("en-GB")}</p>
+                                    <p className="text-sm text-muted">{new Date(selected.createdAt).toLocaleString("en-GB")}</p>
                                 </div>
                                 <StatusBadge status={selected.status} />
                             </div>

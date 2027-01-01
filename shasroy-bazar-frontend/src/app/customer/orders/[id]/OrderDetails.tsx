@@ -126,7 +126,7 @@ export default function OrderDetails() {
                                     <span className="font-semibold">Total</span>
                                     <span className="text-[22px] font-bold">৳{order.total_amount}</span>
                                 </div>
-                                <p className="text-[13px] text-muted mt-2">Placed {new Date(order.order_created_at).toLocaleString()} · Pickup</p>
+                                <p className="text-sm text-muted mt-2">Placed {new Date(order.order_created_at).toLocaleString()} · Pickup</p>
 
                                 {
                                     (canPay) ? (
@@ -168,9 +168,9 @@ export default function OrderDetails() {
                                         {
                                             (pickup.pickup_code) ? (
                                                 <div className="rounded-[10px] bg-surface border border-dashed border-primary p-4 my-3 text-center">
-                                                    <p className="text-[13px] text-muted">Your pickup code</p>
+                                                    <p className="text-sm text-muted">Your pickup code</p>
                                                     <p className="text-4xl font-bold tracking-widest text-primary">{pickup.pickup_code}</p>
-                                                    <p className="text-[13px] text-muted">Show this code to the merchant when you collect the order.</p>
+                                                    <p className="text-sm text-muted">Show this code to the merchant when you collect the order.</p>
                                                 </div>
                                             ) : (pickup.order_status == "Pending Payment") ? (
                                                 <p className="text-muted mt-2">Your pickup code appears here after payment.</p>
@@ -178,7 +178,7 @@ export default function OrderDetails() {
                                                 <p className="text-muted mt-2">No pickup code to show: this order is {pickup.order_status}.</p>
                                             )
                                         }
-                                        <p className="text-[13px] text-muted mt-2">{pickup.instructions}</p>
+                                        <p className="text-sm text-muted mt-2">{pickup.instructions}</p>
                                     </div>
                                 ) : (<></>)
                             }
@@ -196,7 +196,7 @@ export default function OrderDetails() {
                                 }
                             </div>
 
-                            <p className="text-[13px] text-muted">Need help with this order? <Link href="/complaints" className="link">Contact support</Link></p>
+                            <p className="text-sm text-muted">Need help with this order? <Link href="/complaints" className="link">Contact support</Link></p>
                         </div>
                     </div>
                 )

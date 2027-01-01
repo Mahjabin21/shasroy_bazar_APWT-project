@@ -16,7 +16,7 @@ export default function CheckoutSteps({ current }: { current: number }) {
                                 : "size-8 rounded-full bg-surface border border-line text-muted text-sm font-semibold flex items-center justify-center"}>
                                 {(index < current) ? "✓" : index + 1}
                             </span>
-                            <span className={(index == current) ? "text-[13px] font-semibold text-primary" : "text-[13px] text-muted"}>{s}</span>
+                            <span className={(index == current) ? "text-sm font-semibold text-primary" : "text-sm text-muted"}>{s}</span>
                         </span>
                         {(index < steps.length - 1) ? (<span className={(index < current) ? "w-6 sm:w-16 h-0.5 bg-primary" : "w-6 sm:w-16 h-0.5 bg-line"}></span>) : (<></>)}
                     </li>

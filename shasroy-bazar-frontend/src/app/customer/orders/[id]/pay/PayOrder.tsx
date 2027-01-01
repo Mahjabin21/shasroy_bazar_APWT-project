@@ -132,11 +132,11 @@ export default function PayOrder() {
                 }
 
                 <button className="btn btn-primary w-full" disabled={paying} onClick={payOnline}>Pay online with SSLCommerz</button>
-                <p className="text-center text-muted text-[13px] mt-2">Test mode: card, bKash or Nagad, no real money</p>
+                <p className="text-center text-muted text-sm mt-2">Test mode: card, bKash or Nagad, no real money</p>
 
                 <Message error={error} />
 
-                <p className="text-center text-muted text-[13px] border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
+                <p className="text-center text-muted text-sm border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
 
                 <label className="label" htmlFor="payment_method">Pay with</label>
                 <select className="input w-full" id="payment_method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value })}>
@@ -152,7 +152,7 @@ export default function PayOrder() {
                 <button className="btn btn-outline w-full mt-5" disabled={paying} onClick={pay}>
                     {(paying) ? "Processing..." : "Pay ৳" + order.total_amount}
                 </button>
-                <Link href={"/customer/orders/" + orderId} className="block text-center link text-[13px] mt-4">Pay later</Link>
+                <Link href={"/customer/orders/" + orderId} className="block text-center link text-sm mt-4">Pay later</Link>
             </div>
         </div>
     )

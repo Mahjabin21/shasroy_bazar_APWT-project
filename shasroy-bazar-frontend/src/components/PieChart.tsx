@@ -32,7 +32,7 @@ export default function PieChart({ title, counts, href }: PieChartProps) {
         <section className="card p-6">
             <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="card-title">{title}</h3>
-                {(href) ? (<Link href={href} className="link text-[13px]">Open</Link>) : (<></>)}
+                {(href) ? (<Link href={href} className="link text-sm">Open</Link>) : (<></>)}
             </div>
 
             {
@@ -68,7 +68,7 @@ export default function PieChart({ title, counts, href }: PieChartProps) {
                                         <span className="size-3 shrink-0 rounded-sm" style={{ background: statusColor(s.name) }}></span>
                                         <span>{statusLabel(s.name)}</span>
                                         <span className="ml-auto font-bold">{s.value}</span>
-                                        <span className="w-10 text-right text-[13px] text-muted">{Math.round(s.value / total * 100)}%</span>
+                                        <span className="w-10 text-right text-sm text-muted">{Math.round(s.value / total * 100)}%</span>
                                     </li>
                                 ))
                             }

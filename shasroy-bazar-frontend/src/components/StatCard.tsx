@@ -27,7 +27,7 @@ export default function StatCard({ label, value, color, note }: StatCardProps) {
         <div className={"rounded-2xl border px-6 py-5 " + box}>
             <p className={"text-sm " + labelColor}>{label}</p>
             <p className={"text-[28px] leading-tight font-bold mt-1 " + valueColor}>{value}</p>
-            {(note) ? (<p className="text-[13px] text-muted mt-1">{note}</p>) : (<></>)}
+            {(note) ? (<p className="text-sm text-muted mt-1">{note}</p>) : (<></>)}
         </div>
     )
 

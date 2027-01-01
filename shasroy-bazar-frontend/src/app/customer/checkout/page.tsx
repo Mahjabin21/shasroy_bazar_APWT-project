@@ -120,7 +120,7 @@ export default function CheckoutPage() {
                             <span className="text-primary"><Icon name="pin" size={24} /></span>
                             <div>
                                 <p className="font-semibold">{(zoneName) ? "Pick up in " + zoneName : "No zone selected"}</p>
-                                <p className="text-[13px] text-muted">The store address and your 6-digit pickup code appear after payment.</p>
+                                <p className="text-sm text-muted">The store address and your 6-digit pickup code appear after payment.</p>
                             </div>
                             <Link href="/customer/zone" className="link ml-auto">Change</Link>
                         </div>
@@ -149,7 +149,7 @@ export default function CheckoutPage() {
                 <div className="card p-5">
                     <div className="flex justify-between mb-2">
                         <h2 className="text-lg font-bold">Order summary</h2>
-                        <Link href="/customer/cart" className="link text-[13px]">Edit cart</Link>
+                        <Link href="/customer/cart" className="link text-sm">Edit cart</Link>
                     </div>
                     {
                         cart.map((c) => (

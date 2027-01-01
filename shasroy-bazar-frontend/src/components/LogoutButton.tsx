@@ -27,7 +27,7 @@ export default function LogoutButton() {
     }
 
     return (
-        <button className="flex items-center gap-3 min-h-11 px-4 w-full rounded-[10px] text-[15px] font-medium text-ink hover:bg-mint-soft cursor-pointer" onClick={logout}>
+        <button className="flex items-center gap-3 min-h-11 px-4 w-full rounded-[10px] text-base font-medium text-ink hover:bg-mint-soft cursor-pointer" onClick={logout}>
             <span className="text-primary"><Icon name="logout" /></span>
             Log out
         </button>

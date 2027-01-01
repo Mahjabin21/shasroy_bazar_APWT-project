@@ -15,8 +15,8 @@ export default function Tabs({ options, value, onChange }: TabsProps) {
                 options.map((o) => (
                     <button key={o} type="button" onClick={() => onChange(o)}
                         className={(o == value)
-                            ? "px-3.5 py-2 rounded-lg bg-primary text-white text-[13px] font-semibold cursor-pointer"
-                            : "px-3.5 py-2 rounded-lg text-muted text-[13px] font-semibold hover:text-ink cursor-pointer"}>
+                            ? "px-3.5 py-2 rounded-lg bg-primary text-white text-sm font-semibold cursor-pointer"
+                            : "px-3.5 py-2 rounded-lg text-muted text-sm font-semibold hover:text-ink cursor-pointer"}>
                         {o}
                     </button>
                 ))

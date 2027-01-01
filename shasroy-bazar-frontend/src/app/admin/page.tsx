@@ -114,7 +114,7 @@ export default async function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
                     <h2 className="text-[28px] font-bold leading-tight">Welcome back, Admin</h2>
-                    <p className="text-[15px] text-muted">{waiting} verification(s) are waiting for your review.</p>
+                    <p className="text-base text-muted">{waiting} verification(s) are waiting for your review.</p>
                 </div>
                 <Link href="/admin/reports" className="btn btn-primary ml-auto">View report</Link>
             </div>

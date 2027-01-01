@@ -59,7 +59,7 @@ export default function MyOrdersPage() {
                     <div className="card p-5">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="text-lg font-bold">Recent orders</h2>
-                            <span className="text-[13px] text-muted">{shown.length} orders</span>
+                            <span className="text-sm text-muted">{shown.length} orders</span>
                         </div>
                         {(shown.length == 0) ? (<p className="text-muted">No orders here.</p>) : (<></>)}
                         {
@@ -67,8 +67,8 @@ export default function MyOrdersPage() {
                                 <div key={o.order_id} className="flex justify-between gap-4 border-b border-line last:border-0 px-3 py-4">
                                     <div>
                                         <p className="text-lg font-bold">Order #{o.order_id}</p>
-                                        <p className="text-[13px] text-muted">{new Date(o.order_created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {o.items.length} item(s)</p>
-                                        <p className="text-[13px] text-muted">Pickup</p>
+                                        <p className="text-sm text-muted">{new Date(o.order_created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {o.items.length} item(s)</p>
+                                        <p className="text-sm text-muted">Pickup</p>
                                     </div>
                                     <div className="flex flex-col items-end gap-2">
                                         <StatusBadge status={o.order_status} />

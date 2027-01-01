@@ -28,8 +28,8 @@ export default function ProductCard({ product, href }: ProductCardProps) {
                     <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="w-full h-36" />
                     <span className="absolute left-0 top-0 leading-none"><DaysLeft expiryDate={product.expiryDate} /></span>
                 </span>
-                <span className="text-[15px] font-bold leading-snug mt-3">{product.productName}</span>
-                <span className="text-[13px] text-muted">1 {product.unit}</span>
+                <span className="text-base font-bold leading-snug mt-3">{product.productName}</span>
+                <span className="text-sm text-muted">1 {product.unit}</span>
             </Link>
 
             <div className="flex flex-wrap items-end justify-between gap-2 mt-auto pt-2">

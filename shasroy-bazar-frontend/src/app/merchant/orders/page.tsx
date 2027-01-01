@@ -121,7 +121,7 @@ export default function MerchantOrdersPage() {
                             className={(g.label == group)
                                 ? "text-left rounded-2xl border-2 border-primary bg-mint px-5 py-4 cursor-pointer"
                                 : "text-left rounded-2xl border border-line bg-surface px-5 py-4 hover:border-primary cursor-pointer"}>
-                            <span className={(g.label == group) ? "block text-[13px] font-semibold text-primary" : "block text-[13px] font-semibold text-muted"}>{g.label}</span>
+                            <span className={(g.label == group) ? "block text-sm font-semibold text-primary" : "block text-sm font-semibold text-muted"}>{g.label}</span>
                             <span className="block text-[28px] font-bold leading-tight">{orders.filter((o) => g.statuses.includes(o.order_status)).length}</span>
                         </button>
                     ))
@@ -171,7 +171,7 @@ export default function MerchantOrdersPage() {
                                         </div>
                                     ))
                                 }
-                                <div className="flex justify-between px-4 py-3 text-[15px] font-semibold">
+                                <div className="flex justify-between px-4 py-3 text-base font-semibold">
                                     <span>Total</span>
                                     <span>Tk {selected.total_amount}</span>
                                 </div>

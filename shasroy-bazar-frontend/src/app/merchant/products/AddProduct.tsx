@@ -149,7 +149,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
 
         }}>
             <h2 className="text-xl font-bold mb-1">Add product</h2>
-            <p className="text-[13px] text-muted mb-4">An administrator reviews it before customers can see it. The platform sets the selling price.</p>
+            <p className="text-sm text-muted mb-4">An administrator reviews it before customers can see it. The platform sets the selling price.</p>
 
             {
                 (created) ? (
