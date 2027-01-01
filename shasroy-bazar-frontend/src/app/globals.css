@@ -21,6 +21,7 @@
   --color-primary-dark: #2b5313;
   --color-sun: #ffc940;
   --color-gold: #ffc940;
+  --color-on-gold: #1d2b1a;   /* text on yellow: dark in both themes, the yellow does not change */
   --color-gold-text: #7a5200;
   --color-gold-tint: #fff4d6;
   --color-gold-line: #f3dfa6;
