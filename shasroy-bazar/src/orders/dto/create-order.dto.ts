@@ -1,6 +1,6 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 import {
   ArrayNotEmpty,
@@ -9,6 +9,7 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  Max,
   Min,
   Validate,
   ValidateNested,
@@ -16,6 +17,9 @@ import {
   ValidatorConstraintInterface,
   ValidationArguments,
 } from 'class-validator';
+
+// The largest id a PostgreSQL integer column can hold
+const MAX_ID = 2147483647;
 
 @ValidatorConstraint({ name: 'orderItemIdentifier', async: false })
 export class OrderItemIdentifierValidator
@@ -41,7 +45,10 @@ export class OrderItemDto {
     description: 'Product listing ID. Provide this OR bundle_id.',
   })
   @IsOptional()
+  @Transform(({ value }) => value ?? undefined)
   @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
   listing_id?: number;
 
   @ApiPropertyOptional({
@@ -49,7 +56,10 @@ export class OrderItemDto {
     description: 'Product bundle ID. Provide this OR listing_id.',
   })
   @IsOptional()
+  @Transform(({ value }) => value ?? undefined)
   @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
   bundle_id?: number;
 
   @ApiProperty({
@@ -79,6 +89,8 @@ export class CreateOrderDto {
     description: 'Service zone ID',
   })
   @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
   zone_id: number;
 
   @ApiPropertyOptional({

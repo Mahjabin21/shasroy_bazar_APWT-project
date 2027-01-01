@@ -50,7 +50,7 @@ export class PurchaseLimitsController {
 
   // 2. Get all purchase limits
   @Get()
-  async getAllLimits(): Promise<PurchaseLimitEntity[]> {
+  async getAllLimits(): Promise<(PurchaseLimitEntity & { product_name: string })[]> {
     return await this.purchaseLimitsService.getAllLimits();
   }
 
