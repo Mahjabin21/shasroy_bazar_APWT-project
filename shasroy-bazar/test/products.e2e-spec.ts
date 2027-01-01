@@ -97,6 +97,8 @@ describe('Products, stock, prices and bundles (e2e)', () => {
     otherStore = await newStore();
     customerA = await newCustomer(zoneA);
     customerB = await newCustomer(zoneB);
+    // without a market price every listing here would wait on hold (FR-23)
+    await send('post', '/pricing/market-prices', admin.token, { category, unit: 'pack', marketPrice: 100 }).expect(201);
   });
 
   afterAll(async () => {
@@ -126,7 +128,7 @@ describe('Products, stock, prices and bundles (e2e)', () => {
       ['a quantity the database cannot hold', { quantityAvailable: 1000000000 }],
       ['a price the database cannot hold', { merchantOriginalPrice: 1000000000 }],
       ['a date that does not exist', { expiryDate: '2027-02-30' }],
-      ['a price so low that the customer would pay 0', { merchantOriginalPrice: 0.01 }],
+      ['a price so low that the customer would pay 0', { mrp: 0.01, mrpPhotoUrl: 'https://example.com/mrp.jpg' }],
     ])('refuses %s', async (_name, change) => {
       await send('post', '/products', store.token, listing(change)).expect(400);
     });
@@ -220,7 +222,7 @@ describe('Products, stock, prices and bundles (e2e)', () => {
     it('uses the market price when a name was typed with extra spaces', async () => {
       const name = `${category}s`;
       await send('post', '/pricing/market-prices', admin.token, { category: `  ${name} `, productName: '  ', unit: ' pack ', marketPrice: 100 }).expect(201);
-      await send('post', '/pricing/market-prices', admin.token, { category: `  ${name} `, productName: '  ', unit: ' pack ', marketPrice: 200 }).expect(201);
+      await send('post', '/pricing/market-prices', admin.token, { category: `  ${name} `, productName: '  ', unit: ' pack ', marketPrice: 200, confirmedLastPrice: 100 }).expect(201);
       expect(await activePrices(name)).toHaveLength(1);
       await send('post', '/pricing/discount-rules', admin.token, { category: name, discountPercent: 75 }).expect(201);
       const created = await send('post', '/products', store.token, listing({ category: ` ${name} ` })).expect(201);
@@ -229,6 +231,7 @@ describe('Products, stock, prices and bundles (e2e)', () => {
 
     it('keeps one active price and one active rule when admins save at the same moment', async () => {
       const name = `${category}r`;
+      // close to each other, because a change of more than 30% must be confirmed
       const values = [71, 72, 73, 74, 75, 76];
       expect(statuses(await Promise.all(values.map((v) => send('post', '/pricing/market-prices', admin.token, { category: name, unit: 'kg', marketPrice: v }))))).toEqual([201]);
       expect(statuses(await Promise.all(values.map((v) => send('post', '/pricing/discount-rules', admin.token, { category: name, discountPercent: v }))))).toEqual([201]);

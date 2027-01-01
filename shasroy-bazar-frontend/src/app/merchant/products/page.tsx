@@ -5,6 +5,7 @@ import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
@@ -110,10 +111,12 @@ export default function MerchantProductsPage() {
                                                 </span>
                                             </span>
                                             {(p.reviewReason && !(p.moderationStatus == "APPROVED" && p.listingStatus == "ACTIVE")) ? (<span className="block text-xs text-danger mt-1">Note: {p.reviewReason}</span>) : (<></>)}
+
+{(p.systemPrice == null && p.listingStatus != "REMOVED") ? (<span className="block text-xs text-gold-text mt-1">Waiting for a market price</span>) : (<></>)}
                                         </td>
                                         <td className="text-muted">{p.category}</td>
                                         <td className="font-semibold whitespace-nowrap">Tk {p.merchantOriginalPrice}</td>
-                                        <td className="font-semibold text-primary whitespace-nowrap">Tk {p.systemPrice}</td>
+                                        <td className="font-semibold text-primary whitespace-nowrap">{salePrice(p)}</td>
                                         <td>{Number(p.quantityAvailable)}</td>
                                         <td className="text-muted whitespace-nowrap">{p.expiryDate}</td>
                                         <td><StatusBadge status={statusOf(p)} /></td>

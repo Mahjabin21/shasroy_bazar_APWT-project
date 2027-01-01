@@ -38,7 +38,7 @@ export default function MerchantBundlesPage() {
 
                 const prod = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
                 // only these can be added to a bundle
-                setProducts(prod.data.filter((p) => p.listingStatus == "ACTIVE"))
+                setProducts(prod.data.filter((p) => p.listingStatus == "ACTIVE" && p.systemPrice != null))
             }
             catch (err) {
                 setError(getErrorMessage(err))

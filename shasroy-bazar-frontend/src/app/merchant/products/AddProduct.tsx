@@ -17,6 +17,8 @@ export type FormData = {
     expiryDate: string,
     expiryPhotoUrl: string,
     merchantOriginalPrice: string,
+     mrp: string,
+    mrpPhotoUrl: string,
 }
 
 export type ErrorData =
@@ -29,6 +31,8 @@ export type ErrorData =
         expiryDate?: string,
         expiryPhotoUrl?: string,
         merchantOriginalPrice?: string,
+        mrp?: string,
+        mrpPhotoUrl?: string,
     }
 
 const emptyForm: FormData = {
@@ -41,6 +45,8 @@ const emptyForm: FormData = {
     expiryDate: "",
     expiryPhotoUrl: "",
     merchantOriginalPrice: "",
+    mrp: "",
+    mrpPhotoUrl: "",
 }
 
 
@@ -102,6 +108,15 @@ export default function AddProduct({ onCreated }: AddProductProps) {
             errorObj.merchantOriginalPrice = "Price must be more than 0"
         }
 
+        // the MRP and its photo belong together
+        if ((formData.mrp || formData.mrpPhotoUrl) && !(Number(formData.mrp) > 0)) {
+            errorObj.mrp = "Write the price printed on the pack"
+        }
+
+        if ((formData.mrp || formData.mrpPhotoUrl) && !isUrl(formData.mrpPhotoUrl)) {
+            errorObj.mrpPhotoUrl = "A photo link of the printed price is required"
+        }
+
         setErrorData(errorObj)
 
         return Object.keys(errorObj).length === 0;
@@ -124,6 +139,10 @@ export default function AddProduct({ onCreated }: AddProductProps) {
         }
         if (formData.description.trim()) body.description = formData.description.trim()
         if (formData.productPhotoUrl) body.productPhotoUrl = formData.productPhotoUrl
+        if (formData.mrp) {
+            body.mrp = Number(formData.mrp)
+            body.mrpPhotoUrl = formData.mrpPhotoUrl
+        }
 
         try {
             const res = await axios.post<Product>(API_URL + "/products", body, authHeader())
@@ -154,7 +173,11 @@ export default function AddProduct({ onCreated }: AddProductProps) {
 
             {
                 (created) ? (
-                    <Message success={created.productName + " was submitted for review. System price: Tk " + created.systemPrice + " (your price Tk " + created.merchantOriginalPrice + ")."} />
+                    <Message success={(created.systemPrice == null) ? (
+                        created.productName + " was saved, but it is on hold: there is no market price for it yet. An administrator adds one, and you get a notification."
+                    ) : (
+                        created.productName + " was submitted for review. System price: Tk " + created.systemPrice + " (your price Tk " + created.merchantOriginalPrice + ")."
+                    )} />
                 ) : (<></>)
             }
             <Message error={error} />
@@ -188,6 +211,18 @@ export default function AddProduct({ onCreated }: AddProductProps) {
                     <label className="label">Stock qty</label>
                     <input className="input w-full" type="number" min="0" step="0.01" placeholder="0" value={formData.quantityAvailable} onChange={(e) => setFormData({ ...formData, quantityAvailable: e.target.value })}></input>
                     <span className="error-text">{errorData.quantityAvailable}</span>
+                </div>
+
+                <div>
+                    <label className="label" htmlFor="mrp">Price on the pack, MRP (optional)</label>
+                    <input id="mrp" className="input w-full" type="number" min="0" step="0.01" placeholder="Packed goods only" value={formData.mrp} onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}></input>
+                    <span className="error-text">{errorData.mrp}</span>
+                </div>
+
+                <div>
+                    <label className="label" htmlFor="mrpPhotoUrl">MRP photo link (with the MRP)</label>
+                    <input id="mrpPhotoUrl" className="input w-full" type="text" placeholder="https://..." value={formData.mrpPhotoUrl} onChange={(e) => setFormData({ ...formData, mrpPhotoUrl: e.target.value })}></input>
+                    <span className="error-text">{errorData.mrpPhotoUrl}</span>
                 </div>
 
                 <div className="col-span-2">

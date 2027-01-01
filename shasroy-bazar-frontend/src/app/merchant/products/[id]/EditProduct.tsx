@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 
@@ -148,7 +149,7 @@ export default function EditProduct() {
                             <h2 className="text-3xl font-bold">{product.productName}</h2>
                             <StatusBadge status={product.moderationStatus} />
                             <StatusBadge status={product.listingStatus} />
-                            <span className="text-muted">{product.category} · Tk {product.systemPrice} per {product.unit}</span>
+                            <span className="text-muted">{product.category} · {salePrice(product)} per {product.unit}</span>
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

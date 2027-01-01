@@ -64,6 +64,17 @@ One person has two separate logins: the customer number and PIN, and the store n
 | Two people take one number at the same moment, as a customer or as a store | Requests for one number wait for each other, and store numbers are unique |
 | Use an open login after the store is suspended | The store status is checked on every request |
 
+## Handover: attacks we tried
+
+Each one has a test in `test/handover.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| A store tries every pickup code, to hand over an order without the customer | 5 tries for one order, then a 10 minute block. `/orders/007` counts as `/orders/7` |
+| Another store tries codes, and the answer tells which one is right | The owner of the order is checked before the code. Its tries do not block the real store |
+| The right code is sent 5 times at once, or together with "No Show" and "Cancel" | The order row is locked, so only the first one counts and the stock is right |
+| A store reads the code from its order list | The code is removed from every order the store can read |
+
 ## Forgotten PIN: attacks we tried
 
 Each one has a test in `test/pin-reset.e2e-spec.ts`.
@@ -88,20 +99,37 @@ PINs from before the 6-digit rule still work until the person changes them.
 | Customers see the store number on their orders, so someone could block a store's login with wrong PINs | Low | Accepted. An open login keeps working, and Forgot PIN removes the block |
 | Someone who can read a person's email can change both PINs | Medium | Accepted. The owner gets an email about every change |
 | Accounts without an email cannot use Forgot PIN | Low | They contact support |
-| The admin login has no block after wrong passwords | High when hosted | Separate task, before hosting (S15) |
+| The admin login has no block after wrong passwords | High when hosted | No block for now (team lead). Use a long password that is used nowhere else |
 | The register form says when a number or email already has an account (needed by FR-01) | Low | Limited requests for each IP address |
 | Someone can use up the 5 codes an hour of another person's email | Low | Accepted. It ends after an hour |
-| Behind a hosting proxy, all visitors look like one IP address, so 30 forms an hour would be the limit for everyone | High when hosted | Set `trust proxy` in the hosting task (S15) |
+| Behind a hosting proxy, all visitors would look like one IP address and share one limit | High when hosted | `TRUST_PROXY` fixes it. The right number must be checked on the live server |
 | The free email plan has 200 emails a month. An attacker with many IP addresses could use them up, and nobody could register | Medium when hosted | Watch the usage in EmailJS. A paid plan or a CAPTCHA if it happens |
 | The EmailJS private key can send any email from our Gmail | High if it leaks | Only in `.env`, never in the frontend. Make a new one if it leaks |
 | When the database itself fails (for example it is full), NestJS writes the values of that query into the log, for every module | Medium | Separate Pull Request: one error filter that logs only the error code |
 | Limits are counted in memory, for one running backend | Low | Use a shared store if there is ever more than one |
 | CORS allows only the address in `FRONTEND_URL` | Setup | Set the live address in the hosting task (S15) |
-| No security headers (for example with `helmet`) | Low | Hosting task (S15) |
 | `npm audit`: `mysql2` (high, installed but not used, we use PostgreSQL) and `axios` (moderate) | Low | Separate Pull Request |
+
+## Market prices: attacks we tried
+
+Each one has a test in `test/market-prices.e2e-spec.ts` or `src/pricing/price-list.spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| A merchant raises the selling price with a high price of their own | That price is never used. Without an MRP or a market price the listing waits, and it cannot be approved |
+| A merchant changes the MRP after the review | The MRP cannot be edited. The admin compares it with its photo before approving |
+| Add or import prices as a customer, as a merchant or without a login | Refused by the login and role guards |
+| Import a file with wrong prices, SQL, HTML or thousands of lines | Every line is checked, 500 lines at most, and one wrong line refuses the whole file |
+| A typing mistake makes a price 10 times higher | A change of more than 30% must be confirmed, and the backend checks it, not only the page |
+| Confirm a change after another admin changed the price | The confirmation holds the last price that the admin saw, so it is asked again |
+| Several admins save prices at once, or a listing is added at the same moment | They wait for each other: one active price, and no listing is forgotten on hold |
 
 ## When hosted
 
+All steps are in `HOSTING.md`.
+
 - `NODE_ENV=production`, a new long `JWT_SECRET` and the four `EMAILJS_` settings
 - `FRONTEND_URL`, `BACKEND_URL` and `DB_SSL=true`, and `NEXT_PUBLIC_API_URL` for the frontend
+- `TRUST_PROXY`, so the limits count each visitor and nobody can escape them with an invented IP address
+- The first admin comes from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`. Delete the password after the first start
 - No demo accounts, HTTPS only

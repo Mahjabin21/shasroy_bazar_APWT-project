@@ -350,6 +350,13 @@ export class AdministratorService {
       );
     }
 
+    // FR-23: a listing without a market price stays on hold
+    if (product.systemPrice === null) {
+      throw new ConflictException(
+        `This listing is on hold. First add a market price for "${product.productName}" (category ${product.category}, unit ${product.unit}) on the Pricing page.`,
+      );
+    }
+
     const administrator = await this.administratorRepository.findOne({
       where: { adminId },
     });

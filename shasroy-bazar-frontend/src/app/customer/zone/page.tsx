@@ -1,9 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
+import { useToast } from "@/components/Toast"
+import ListState from "@/components/ListState"
 import Message from "@/components/Message"
 import Icon from "@/components/Icon"
 
@@ -14,49 +18,36 @@ export type ZoneOption = {
 }
 
 
+type SelectedZone = {
+    zoneId: number,
+    zoneName: string,
+    zoneStatus: string,
+}
+
+
 export default function ZonePage() {
 
-    let [zones, setZones] = useState<ZoneOption[]>([])
-    let [selectedId, setSelectedId] = useState<number>(0)
-    let [closedZone, setClosedZone] = useState<string>("")
+    const showToast = useToast()
+    const { sending, error, send } = useSend()
+
+    const list = useFetch<{ zones: ZoneOption[] }>("/users/zones")
+    const selection = useFetch<{ selectedZone: SelectedZone | null }>("/users/selected-zone")
+
     let [pickedId, setPickedId] = useState<number>(0)
     let [search, setSearch] = useState<string>("")
-    let [reload, setReload] = useState<number>(0)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<{ zones: ZoneOption[] }>(API_URL + "/users/zones", authHeader())
-                setZones(res.data.zones)
+    const zones = list.data?.zones ?? []
+    const mine = selection.data?.selectedZone
+    const selectedId = (mine?.zoneStatus == "active") ? mine.zoneId : 0
+    const closedZone = (mine && mine.zoneStatus != "active") ? mine.zoneName : ""
 
-                const sel = await axios.get<{ selectedZone: { zoneId: number, zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
-                const zone = sel.data.selectedZone
-                const open = zone?.zoneStatus == "active"
-                setSelectedId((zone && open) ? zone.zoneId : 0)
-                setClosedZone((zone && !open) ? zone.zoneName : "")
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
+    async function selectZone(zoneId: number, zoneName: string) {
+        const ok = await send(() => axios.patch(API_URL + "/users/select-zone", { zoneId: zoneId }, authHeader()))
 
-        loadData()
-    }, [reload])
-
-    async function selectZone(zoneId: number) {
-        setSuccess("")
-        setError("")
-
-        try {
-            const res = await axios.patch<{ zoneName: string }>(API_URL + "/users/select-zone", { zoneId: zoneId }, authHeader())
-            setSuccess("Your zone is now " + res.data.zoneName + ". Products and bundles will be shown for this zone.")
-            setReload(reload + 1)
+        if (ok) {
+            showToast("Your zone is now " + zoneName + ". Products and bundles will be shown for this zone.")
+            selection.reload()
             window.dispatchEvent(new Event("shop-updated"))
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
         }
     }
 
@@ -67,7 +58,7 @@ export default function ZonePage() {
 
     return (
         <div>
-            <Message success={success} error={error} />
+            <Message error={error || selection.error} />
 
             {
                 (closedZone) ? (
@@ -83,7 +74,7 @@ export default function ZonePage() {
                     <div className="card p-5">
                         <h2 className="text-lg font-bold">Available service zones</h2>
                         <p className="text-[13px] text-muted">Select the zone where you want to shop.</p>
-                        <input className="input w-full my-4" type="text" placeholder="Search for an area or service zone..." value={search} onChange={(e) => setSearch(e.target.value)}></input>
+                        <input className="input w-full my-4" type="text" aria-label="Search zones" placeholder="Search for an area or service zone..." value={search} onChange={(e) => setSearch(e.target.value)}></input>
 
                         {
                             shown.map((z) => (
@@ -100,7 +91,8 @@ export default function ZonePage() {
                                 </button>
                             ))
                         }
-                        <p className="text-[13px] text-muted">{shown.length} available zones</p>
+                        <ListState loading={list.loading} error={list.error} count={shown.length} emptyText={(zones.length == 0) ? "No zone is open yet." : "No zone matches your search."} onRetry={list.reload} />
+                        {(shown.length > 0) ? (<p className="text-[13px] text-muted">{shown.length} available zones</p>) : (<></>)}
                     </div>
 
                     <div className="card p-5">
@@ -122,8 +114,8 @@ export default function ZonePage() {
                             <li>✓ Shop from verified local merchants.</li>
                             <li>✓ Collect your order from the store.</li>
                         </ul>
-                        <button className="btn btn-primary w-full" disabled={chosenId == 0 || chosenId == selectedId} onClick={() => selectZone(chosenId)}>
-                            {(chosenId != 0 && chosenId == selectedId) ? "This is your zone" : "Confirm zone"}
+                        <button className="btn btn-primary w-full" disabled={sending || !chosen || chosenId == selectedId} onClick={() => { if (chosen) selectZone(chosen.zoneId, chosen.zoneName) }}>
+                            {(sending) ? "Saving..." : (chosenId != 0 && chosenId == selectedId) ? "This is your zone" : "Confirm zone"}
                         </button>
                     </div>
 
