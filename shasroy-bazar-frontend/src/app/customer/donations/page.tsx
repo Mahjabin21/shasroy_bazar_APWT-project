@@ -8,7 +8,7 @@ import Message from "@/components/Message"
 
 export type FormData = {
     listing_id: number,
-    quantity: number,
+    quantity: string,   // as typed: empty shows the example text
 }
 
 export type ErrorData =
@@ -25,7 +25,7 @@ export default function CustomerDonationsPage() {
     let [donations, setDonations] = useState<Donation[]>([])
     let [reload, setReload] = useState<number>(0)
 
-    let [formData, setFormData] = useState<FormData>({ listing_id: 0, quantity: 1 })
+    let [formData, setFormData] = useState<FormData>({ listing_id: 0, quantity: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -59,13 +59,15 @@ export default function CustomerDonationsPage() {
             errorObj.listing_id = "Choose a product"
         }
 
-        if (!Number.isInteger(formData.quantity) || formData.quantity < 1) {
+        const quantity = Number(formData.quantity)
+
+        if (!Number.isInteger(quantity) || quantity < 1) {
             errorObj.quantity = "Quantity must be a whole number of at least 1"
         }
         else {
             const product = products.find((p) => p.listingId == formData.listing_id)
 
-            if (product && formData.quantity > Number(product.quantityAvailable)) {
+            if (product && quantity > Number(product.quantityAvailable)) {
                 errorObj.quantity = "Only " + Number(product.quantityAvailable) + " available"
             }
         }
@@ -84,11 +86,11 @@ export default function CustomerDonationsPage() {
             await axios.post(API_URL + "/donations/user-donate", {
                 listing_id: formData.listing_id,
                 zone_id: zoneId,
-                quantity: formData.quantity,
+                quantity: Number(formData.quantity),
             }, authHeader())
 
             setSuccess("Donation request submitted. An administrator will allocate it to an organization.")
-            setFormData({ listing_id: 0, quantity: 1 })
+            setFormData({ listing_id: 0, quantity: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -130,8 +132,8 @@ export default function CustomerDonationsPage() {
                     </span>
 
                     <label className="label mt-3">Quantity</label>
-                    <input className="input w-full" type="number" min="1" value={formData.quantity} onChange={(e) => {
-                        setFormData({ ...formData, quantity: Number(e.target.value) })
+                    <input className="input w-full" type="number" min="0" step="any" placeholder="e.g. 2" value={formData.quantity} onChange={(e) => {
+                        setFormData({ ...formData, quantity: e.target.value })
                     }}></input>
                     <span className="error-text">
                         {(errorData.quantity) ? (<p>{errorData.quantity}</p>) : (<p></p>)}

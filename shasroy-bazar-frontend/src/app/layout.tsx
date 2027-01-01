@@ -39,6 +39,9 @@ window.addEventListener("resize", fitScreen)
 // light or dark theme: the saved choice, otherwise the computer's setting
 var theme = localStorage.getItem("theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 document.documentElement.classList.toggle("dark", theme == "dark")
+
+// the Back button can show a saved copy of a page from before the logout: load it again
+window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload() })
 `
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

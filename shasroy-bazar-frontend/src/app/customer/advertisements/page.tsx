@@ -12,7 +12,7 @@ export type FormData = {
     content_url: string,
     start_date: string,
     end_date: string,
-    budget: number,
+    budget: string,     // as typed: empty shows the example text
 }
 
 export type ErrorData =
@@ -33,7 +33,7 @@ export default function AdvertisementsPage() {
     let [reload, setReload] = useState<number>(0)
     let [payMethod, setPayMethod] = useState<string>("bKash")
 
-    let [formData, setFormData] = useState<FormData>({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: 0 })
+    let [formData, setFormData] = useState<FormData>({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -86,12 +86,14 @@ export default function AdvertisementsPage() {
         if (formData.end_date.length == 0) {
             errorObj.end_date = "End date is required"
         }
-        else if (formData.end_date < formData.start_date) {
+        else if (formData.end_date <= formData.start_date) {
             errorObj.end_date = "End date must be after the start date"
         }
 
-        if (formData.budget <= 0) {
-            errorObj.budget = "Budget must be more than 0"
+        const budget = Number(formData.budget)
+
+        if (!Number.isInteger(budget) || budget < 1 || budget > 99999999) {
+            errorObj.budget = "Budget must be a whole number of at least 1 taka"
         }
 
         setErrorData(errorObj)
@@ -110,11 +112,11 @@ export default function AdvertisementsPage() {
                 content_url: formData.content_url,
                 start_date: formData.start_date,
                 end_date: formData.end_date,
-                budget: formData.budget,
+                budget: Number(formData.budget),
             }, authHeader())
 
             setSuccess("Campaign created. Pay the budget to send it for review.")
-            setFormData({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: 0 })
+            setFormData({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -217,8 +219,8 @@ export default function AdvertisementsPage() {
                     </span>
 
                     <label className="label mt-3">Budget (৳)</label>
-                    <input className="input w-full" type="number" min="0" step="0.01" value={formData.budget} onChange={(e) => {
-                        setFormData({ ...formData, budget: Number(e.target.value) })
+                    <input className="input w-full" type="number" min="0" step="any" placeholder="e.g. 500" value={formData.budget} onChange={(e) => {
+                        setFormData({ ...formData, budget: e.target.value })
                     }}></input>
                     <span className="error-text">
                         {(errorData.budget) ? (<p>{errorData.budget}</p>) : (<p></p>)}
