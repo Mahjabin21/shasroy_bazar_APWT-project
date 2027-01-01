@@ -62,6 +62,17 @@ Each one has a test in `test/last-unit.e2e-spec.ts`. The purchase limit has its 
 | Orders with the same products in opposite order (they blocked each other, and most got a server error) | Bundles and products are always locked from the lowest id |
 | Cancel, late payment and the clean-up of unpaid orders at the same moment | The order row is locked, so the stock goes back only once |
 
+## Refunds and wrong input: attacks we tried
+
+Each one has a test in `test/refunds.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Ask 6 times at once for a refund of one order | The order row is locked, so there is one refund. The others see "A refund request already exists" |
+| Approve and reject one refund at the same moment | The refund row is locked. The first decision counts, and the customer gets one notification |
+| Ask for, read or approve someone else's refund | The customer comes from the login token, and only an administrator decides |
+| Send ids that are too large, negative, or not a number in an order or a refund | Refused by the DTO before the database is used |
+
 ## Merchant login: attacks we tried
 
 One person has two separate logins: the customer number and PIN, and the store number and 6-digit merchant PIN. Each attack has a test in `test/merchant-login.e2e-spec.ts`.
