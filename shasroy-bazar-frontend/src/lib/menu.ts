@@ -65,6 +65,7 @@ export const adminMenu: MenuItem[] = [
     { href: "/admin/advertisements", label: "Advertisements", icon: "ads", title: "Advertisement Approval", subtitle: "Review paid promotions before they go live" },
     { href: "/admin/complaints", label: "Complaints", icon: "complaint", title: "Complaints & Monitoring", subtitle: "Handle complaints from customers and merchants" },
     { href: "/admin/reports", label: "Reports", icon: "chart", title: "Reports", subtitle: "Platform performance and impact" },
+    { href: "/admin/action-log", label: "Action Log", icon: "clock", title: "Action Log", subtitle: "Who did what, and when. Records cannot be changed or deleted" },
     { href: "/notifications", label: "Notifications", icon: "bell", title: "Notifications", subtitle: "Alerts that need your attention" },
 ]
 
@@ -90,7 +91,7 @@ export const merchantSections: MenuSection[] = [
 
 export const adminSections: MenuSection[] = [
     { title: "Platform Overview", items: pick(adminMenu, ["/admin"]) },
-    { title: "Reports", items: pick(adminMenu, ["/admin/reports"]) },
+    { title: "Reports and records", items: pick(adminMenu, ["/admin/reports", "/admin/action-log"]) },
     { title: "Verification", items: pick(adminMenu, ["/admin/users", "/admin/merchants", "/admin/organizations", "/admin/ekyc", "/admin/products", "/admin/advertisements"]) },
     { title: "Marketplace rules", items: pick(adminMenu, ["/admin/zones", "/admin/pricing", "/admin/purchase-limits", "/admin/expiry"]) },
     { title: "Orders and money", items: pick(adminMenu, ["/admin/orders", "/admin/payments", "/admin/refunds", "/admin/donations"]) },
