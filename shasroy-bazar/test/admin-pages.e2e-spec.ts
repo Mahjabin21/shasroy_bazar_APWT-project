@@ -156,12 +156,13 @@ describe('Admin pages: orders, purchase limits, payments and reports (e2e)', () 
   it('the report counts the products inside a bundle, only for orders that were picked up', async () => {
     const units = async () => (await send('get', '/administrator/reports/summary').expect(200)).body.sales.unitsCollected;
     const before = await units();
-    // very large orders, because other test files may add a few units at the same time
+    // very large orders, because other test files may add or delete a few units at the same time.
+    // A wrong bundle or a counted No Show would change the number by 100000 or more
     await addOrder('Picked Up', { bundle_id: bundleId, quantity: 100000 });
     await addOrder('Picked Up', { listing_id: listingIds[0], quantity: 100000 });
     await addOrder('No Show', { listing_id: listingIds[0], quantity: 100000 });
     const added = (await units()) - before;
-    expect(added).toBeGreaterThanOrEqual(700000);
+    expect(added).toBeGreaterThan(699000);
     expect(added).toBeLessThan(701000);
   });
 });
