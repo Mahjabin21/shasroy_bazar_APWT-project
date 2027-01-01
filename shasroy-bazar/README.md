@@ -89,6 +89,24 @@ If the terminal says `Email could not be sent`, look at the number after it:
 
 After you pull this change, run `npm install` and `npm run migration:run`. Accounts made before it keep working without an email.
 
+### Market prices
+
+The selling price is a market price minus the discount. The first source with a price is used:
+
+1. The price printed on the pack (MRP), sent by the merchant with a photo and checked by the admin.
+2. The market price on the admin's Pricing page: imported from a CSV file or typed by an admin.
+3. No price: the listing waits on hold until an admin adds one.
+
+Make the CSV file from the TCB daily report. The middle of the lowest and the highest price is used:
+
+```csv
+category,productName,unit,lowestPrice,highestPrice
+Grains,Basmati Rice,kg,160,180
+```
+
+Category, product name and unit must be written like in the listing (capital letters do not matter). An imported price
+is marked old after 7 days, but it is still used. A change of more than 30% must be confirmed.
+
 ### Changing a table
 
 Tables change only through migrations. After you edit an entity:

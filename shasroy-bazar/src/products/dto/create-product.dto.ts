@@ -69,6 +69,18 @@ export class CreateProductDto {
    @Max(MAX_AMOUNT)
    merchantOriginalPrice: number;
 
+  // D-05: for packaged goods, the price printed on the pack (MRP) with a photo of it
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(MAX_AMOUNT)
+  mrp?: number;
+
+  @IsOptional()
+  @Matches(PHOTO_LINK, { message: 'MRP photo must be a link starting with http:// or https://' })
+  mrpPhotoUrl?: string;
+
   // FR-09 / FR-14: service zones where this listing is offered.
   // Optional: when omitted, all active zones assigned to the merchant are used.
   @IsOptional()

@@ -138,7 +138,6 @@ export class ProductsService {
       );
     }
 
-    // Calculate customer price (one-third of original price)
     // FR-20 / BR-04: block listings already inside the expiry threshold
     await this.checkOutsideThreshold(expiryDate);
 
@@ -148,14 +147,11 @@ export class ProductsService {
       createProductDto.zoneIds,
     );
 
-    // FR-23..26: system-calculated price (merchant price is informational)
-    const price = await this.pricingService.calculateListingPrice({
-      category: createProductDto.category,
-      productName: createProductDto.productName,
-      unit: createProductDto.unit,
-      merchantOriginalPrice: Number(createProductDto.merchantOriginalPrice),
-    });
-    const systemPrice = price.systemPrice;
+    const mrp = createProductDto.mrp ?? null;
+    const mrpPhotoUrl = createProductDto.mrpPhotoUrl ?? null;
+    if ((mrp === null) !== (mrpPhotoUrl === null)) {
+      throw new BadRequestException('Send the price printed on the pack (MRP) together with a photo of it.');
+    }
 
     const product = this.productRepository.create({
       productName: createProductDto.productName,
@@ -168,7 +164,9 @@ export class ProductsService {
       expiryPhotoUrl: createProductDto.expiryPhotoUrl,
       merchantId,
       merchantOriginalPrice: createProductDto.merchantOriginalPrice,
-      systemPrice,
+      mrp,
+      mrpPhotoUrl,
+      systemPrice: null,
       listingStatus: ProductListingStatus.ACTIVE,
       moderationStatus: ProductModerationStatus.PENDING,
       reviewReason: null,
@@ -177,12 +175,24 @@ export class ProductsService {
       zones,
     });
 
-    const saved = await this.productRepository.save(product);
-    await this.pricingService.recordCalculation(
-      { listingId: saved.listingId },
-      price,
-    );
-    return saved;
+    // FR-23..26: the system calculates the price (merchant price is informational).
+    // No price found: the listing is saved on hold, without a price.
+    return this.dataSource.transaction(async (manager) => {
+      await this.pricingService.waitForPriceChanges(manager);
+      const price = await this.pricingService.calculateListingPrice({
+        category: product.category,
+        productName: product.productName,
+        unit: product.unit,
+        mrp,
+      }, manager);
+
+      product.systemPrice = price?.systemPrice ?? null;
+      const saved = await manager.getRepository(Product).save(product);
+      if (price) {
+        await this.pricingService.recordCalculation({ listingId: saved.listingId }, price, manager);
+      }
+      return saved;
+    });
   }
 
   // FR-30 and FR-31: Search and filter active products available in a zone.
