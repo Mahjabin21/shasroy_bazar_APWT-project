@@ -38,6 +38,17 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
+## Admin pages: attacks we tried
+
+Each one has a test in `test/admin-pages.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| An administrator reads a customer's pickup code from the order list and collects the order | The code is removed from every order an administrator can read. Only the customer gets it |
+| Open orders, refunds, payments, limits or reports without a login, or as a customer | Refused by the login and role guards |
+| Save a purchase limit for one product 8 times at once (most got a server error) | The product row is locked, so there is one limit and no error |
+| Send a limit or a product id that is too large for the database | Refused by the DTO before the database is used |
+
 ## Orders: attacks we tried
 
 Each one has a test in `test/last-unit.e2e-spec.ts`.
