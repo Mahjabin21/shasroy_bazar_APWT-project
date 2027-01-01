@@ -4,47 +4,42 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
+import { API_URL, authHeader, isNotFound } from "@/lib/api"
 import { CartItem, getCart, clearCart, hasWrongQuantity } from "@/lib/cart"
 import { paymentMethods } from "@/lib/payment"
 import { Order } from "@/lib/types"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
 import Icon from "@/components/Icon"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 
 // Step 2 of ordering: check the pickup zone, choose how to pay, place the order
 export default function CheckoutPage() {
 
     const router = useRouter()
+    const { sending, error: sendError, send } = useSend()
+
+    const selection = useFetch<{ selectedZone: { zoneId: number, zoneName: string } | null }>("/users/selected-zone")
+    const zoneId = selection.data?.selectedZone?.zoneId ?? 0
+    const zoneName = selection.data?.selectedZone?.zoneName ?? ""
 
     let [cart, setCart] = useState<CartItem[]>([])
     let [loaded, setLoaded] = useState<boolean>(false)
-    let [zoneId, setZoneId] = useState<number>(0)
-    let [zoneName, setZoneName] = useState<string>("")
     let [ekycStatus, setEkycStatus] = useState<string>("")
     let [method, setMethod] = useState<string>("bKash")
-    let [placing, setPlacing] = useState<boolean>(false)
-    let [error, setError] = useState<string>("")
+    let [placed, setPlaced] = useState<boolean>(false)
+    let [cartError, setCartError] = useState<string>("")
 
     useEffect(() => {
         async function loadData() {
-            // the cart lives in this browser; the zone comes from the backend
+            // the cart lives in this browser
             setCart(getCart())
 
-            try {
-                const res = await axios.get<{ selectedZone: { zoneId: number, zoneName: string } | null }>(API_URL + "/users/selected-zone", authHeader())
-
-                if (res.data.selectedZone) {
-                    setZoneId(res.data.selectedZone.zoneId)
-                    setZoneName(res.data.selectedZone.zoneName)
-                }
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-
-            // only customers with a verified eKYC can order
+            // only customers with a verified eKYC can order.
+            // not with useFetch, because here a 404 is an answer: nothing was submitted yet
             try {
                 const res = await axios.get<{ verificationStatus: string }>(API_URL + "/ekyc/status", authHeader())
                 setEkycStatus(res.data.verificationStatus)
@@ -60,16 +55,14 @@ export default function CheckoutPage() {
     }, [])
 
     async function placeOrder() {
-        setError("")
+        setCartError("")
 
         if (hasWrongQuantity(cart)) {
-            setError("Every quantity must be a whole number of at least 1. Go back to the cart to change it.")
+            setCartError("Every quantity must be a whole number of at least 1. Go back to the cart to change it.")
             return
         }
 
-        setPlacing(true)
-
-        try {
+        await send(async () => {
             const res = await axios.post<Order>(API_URL + "/orders/place-order", {
                 zone_id: zoneId,
                 fulfillment_type: "pickup",
@@ -78,21 +71,20 @@ export default function CheckoutPage() {
                     : { bundle_id: c.id, quantity: c.quantity }),
             }, authHeader())
 
+            // the button stays off while the payment page opens, so no second order is placed
+            setPlaced(true)
+
             // replace: the browser's back button must not return to a finished checkout
             router.replace("/customer/orders/" + res.data.order_id + "/pay?placed=1&method=" + encodeURIComponent(method))
             clearCart()
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-            setPlacing(false)
-        }
+        })
     }
 
     const needsEkyc = ["not submitted", "pending", "rejected"].includes(ekycStatus)
     const total = cart.reduce((sum, c) => sum + c.price * c.quantity, 0)
 
-    if (!loaded) {
-        return (<p>Loading checkout...</p>)
+    if (!loaded || selection.data == undefined) {
+        return (<ListState loading={true} error={selection.error} count={0} emptyText="" onRetry={selection.reload} />)
     }
 
     if (cart.length == 0) {
@@ -171,10 +163,10 @@ export default function CheckoutPage() {
                     }
 
                     {/* next to the button, so it is also seen on a phone */}
-                    <Message error={error} />
+                    <Message error={cartError || sendError} />
 
-                    <button className="btn btn-primary w-full" disabled={placing || needsEkyc || zoneId == 0} onClick={placeOrder}>
-                        {(placing) ? "Placing order..." : "Place order →"}
+                    <button className="btn btn-primary w-full" disabled={sending || placed || needsEkyc || zoneId == 0} onClick={placeOrder}>
+                        {(sending || placed) ? "Placing order..." : "Place order →"}
                     </button>
                     <p className="text-xs text-muted text-center mt-3">You pay on the next step.</p>
                 </div>

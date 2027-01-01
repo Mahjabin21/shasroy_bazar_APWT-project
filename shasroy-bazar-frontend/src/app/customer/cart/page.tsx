@@ -7,17 +7,23 @@ import CheckoutSteps from "@/components/CheckoutSteps"
 import ProductImage from "@/components/ProductImage"
 import Icon from "@/components/Icon"
 import Stepper from "@/components/Stepper"
+import ListState from "@/components/ListState"
+import { useToast } from "@/components/Toast"
 
 
 // Step 1 of ordering: review the items
 export default function CartPage() {
 
+    const showToast = useToast()
+
     let [cart, setCart] = useState<CartItem[]>([])
+    let [loaded, setLoaded] = useState<boolean>(false)
 
     useEffect(() => {
         function loadData() {
             // the cart lives in this browser
             setCart(getCart())
+            setLoaded(true)
         }
 
         loadData()
@@ -33,9 +39,14 @@ export default function CartPage() {
         let updated = cart.filter((c, i) => i != index)
         setCart(updated)
         saveCart(updated)
+        showToast(cart[index].name + " removed from your cart.")
     }
 
     const total = cart.reduce((sum, c) => sum + c.price * c.quantity, 0)
+
+    if (!loaded) {
+        return (<ListState loading={true} count={0} emptyText="" />)
+    }
 
 
     return (

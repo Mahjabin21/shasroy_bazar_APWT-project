@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { cookies } from "next/headers"
@@ -13,6 +14,7 @@ import LineChart from "@/components/LineChart"
 import ScatterChart from "@/components/ScatterChart"
 import PieChart from "@/components/PieChart"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
 
 type PendingEkyc = {
     ekycId: number,
@@ -33,7 +35,16 @@ type Request = {
 // SSR: everything is fetched on the server on every request, with the admin's login cookie
 export const instant = false
 
-export default async function AdminDashboard() {
+export default function AdminDashboard() {
+    return (
+        <Suspense fallback={<div className="card"><ListState loading={true} count={0} emptyText="" /></div>}>
+            <Dashboard />
+        </Suspense>
+    )
+}
+
+
+async function Dashboard() {
 
     const token = (await cookies()).get("token")?.value ?? ""
 
