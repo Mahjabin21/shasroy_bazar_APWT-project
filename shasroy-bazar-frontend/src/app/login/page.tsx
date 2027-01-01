@@ -244,9 +244,9 @@ function LoginForm({ startRole }: { startRole: Role }) {
 
             {
                 (formData.role == "merchant") ? (
-                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Use your store number and merchant PIN, not the ones of your customer account. This works after an administrator approves your store. No store yet, or no merchant PIN? Log in as a customer and open <b>Become a Merchant</b>.</p>
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-sm text-muted p-3.5 mt-5">Use your store number and merchant PIN, not the ones of your customer account. This works after an administrator approves your store. No store yet, or no merchant PIN? Log in as a customer and open <b>Become a Merchant</b>.</p>
                 ) : (formData.role == "admin") ? (
-                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Admin access is restricted.</p>
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-sm text-muted p-3.5 mt-5">Admin access is restricted.</p>
                 ) : (
                     <p className="text-center text-muted mt-5">New to Shasroy Bazar? <Link href="/register" className="link ml-1">Create an account</Link></p>
                 )
@@ -302,7 +302,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
                         <span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-3.5 py-1.5">{(formData.role == "admin") ? "ADMINISTRATOR" : "MERCHANT"}</span>
                     </div>
                     <h1 className="text-[28px] font-bold leading-tight">{titles[formData.role].title}</h1>
-                    <p className="text-[15px] text-muted mb-6">{titles[formData.role].text}</p>
+                    <p className="text-base text-muted mb-6">{titles[formData.role].text}</p>
                     {form}
                 </div>
             </main>

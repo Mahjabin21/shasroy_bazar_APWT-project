@@ -112,7 +112,7 @@ export default function ImportPrices({ onSaved }: { onSaved: () => void }) {
 
         }}>
             <h2 className="text-xl font-bold mb-1">Import a price list</h2>
-            <p className="text-[13px] text-muted mb-4">
+            <p className="text-sm text-muted mb-4">
                 Make a CSV file from the TCB daily report. The market price is the middle of the lowest and the highest price. <a className="link" href="/price-list-example.csv" download>Download an example</a>
             </p>
 

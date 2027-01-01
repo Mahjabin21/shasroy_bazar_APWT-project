@@ -182,7 +182,7 @@ export default function AdminMerchantsPage() {
                             <div className="flex items-start justify-between mb-4">
                                 <div>
                                     <h2 className="text-[22px] font-bold">{selected.businessName}</h2>
-                                    <p className="text-[13px] text-muted">Merchant ID #{selected.merchantId}</p>
+                                    <p className="text-sm text-muted">Merchant ID #{selected.merchantId}</p>
                                 </div>
                                 <StatusBadge status={selected.status} />
                             </div>
@@ -203,7 +203,7 @@ export default function AdminMerchantsPage() {
                                     documents.map((d) => (
                                         <a key={d.documentId} href={d.documentUrl} target="_blank" className="flex flex-col items-center text-center gap-1 rounded-xl bg-mint-soft border border-mint-line text-primary p-4 hover:border-primary">
                                             <Icon name="file" />
-                                            <span className="text-[13px] font-semibold capitalize">{d.documentType.replaceAll("_", " ").toLowerCase()}</span>
+                                            <span className="text-sm font-semibold capitalize">{d.documentType.replaceAll("_", " ").toLowerCase()}</span>
                                             <span className="text-xs">View file</span>
                                         </a>
                                     ))

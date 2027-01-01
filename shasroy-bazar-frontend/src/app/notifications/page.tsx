@@ -109,9 +109,11 @@ export default function NotificationsPage() {
                                         }
                                     }}>{n.title ?? n.type}</Link></p>
                                     <p className="text-muted">{n.message}</p>
-                                    {(n.isRead == false) ? (<button className="link relative text-[13px] mt-1" onClick={() => markRead(n.notificationId)}>Mark as read</button>) : (<></>)}
+                                    {/* on a phone the date is here, so the text keeps the full width */}
+                                    <p className="sm:hidden text-xs text-muted mt-1">{new Date(n.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+                                    {(n.isRead == false) ? (<button className="link relative text-sm mt-1" onClick={() => markRead(n.notificationId)}>Mark as read</button>) : (<></>)}
                                 </div>
-                                <span className="text-xs text-muted whitespace-nowrap pt-1">{new Date(n.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                                <span className="hidden sm:block text-xs text-muted whitespace-nowrap pt-1">{new Date(n.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
                                 {(n.isRead == false) ? (<span className="size-2.5 shrink-0 rounded-full bg-gold mt-1.5"></span>) : (<></>)}
                             </div>
                         ))

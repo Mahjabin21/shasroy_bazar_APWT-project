@@ -34,7 +34,7 @@ export default function LineChart({ title, text, unit, points }: LineChartProps)
     return (
         <section className="card p-6">
             <h3 className="card-title">{title}</h3>
-            <p className="text-[13px] text-muted mb-5">{(isEmpty) ? "No data yet." : text}</p>
+            <p className="text-sm text-muted mb-5">{(isEmpty) ? "No data yet." : text}</p>
 
             <div className="flex gap-3">
                 <div className="flex flex-col justify-between h-76 text-xs text-muted text-right -my-2">

@@ -130,7 +130,7 @@ export default function MerchantBundlesPage() {
                                         (b.items ?? []).map((item) => (
                                             <div key={item.listingId} className="flex items-center gap-2 text-muted py-1">
                                                 <span>{item.product.productName} × {Number(item.quantity)} {item.product.unit}</span>
-                                                <button className="link-danger ml-auto text-[13px]" disabled={sending} onClick={() => run(
+                                                <button className="link-danger ml-auto text-sm" disabled={sending} onClick={() => run(
                                                     () => axios.delete(API_URL + "/bundles/" + b.bundleId + "/items/" + item.listingId, authHeader()),
                                                     "Item removed."
                                                 )}>Remove</button>

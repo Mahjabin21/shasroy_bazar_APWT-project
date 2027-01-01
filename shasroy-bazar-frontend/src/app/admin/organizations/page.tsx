@@ -104,7 +104,7 @@ export default function AdminOrganizationsPage() {
                             <div className="flex items-start justify-between mb-4">
                                 <div>
                                     <h2 className="text-[22px] font-bold">{selected.org_name}</h2>
-                                    <p className="text-[13px] text-muted">Organisation ID #{selected.org_id}</p>
+                                    <p className="text-sm text-muted">Organisation ID #{selected.org_id}</p>
                                 </div>
                                 <StatusBadge status={selected.organization_status} />
                             </div>

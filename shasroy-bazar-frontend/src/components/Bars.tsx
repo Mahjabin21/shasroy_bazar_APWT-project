@@ -17,7 +17,7 @@ export default function Bars({ title, text, bars }: BarsProps) {
     return (
         <section className="card p-6">
             <h3 className="card-title">{title}</h3>
-            <p className="text-[13px] text-muted mb-4">{text}</p>
+            <p className="text-sm text-muted mb-4">{text}</p>
 
             <div className="flex flex-col gap-3.5">
                 {

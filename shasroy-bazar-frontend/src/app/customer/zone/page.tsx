@@ -73,7 +73,7 @@ export default function ZonePage() {
                 <div className="flex flex-col gap-5">
                     <div className="card p-5">
                         <h2 className="text-lg font-bold">Available service zones</h2>
-                        <p className="text-[13px] text-muted">Select the zone where you want to shop.</p>
+                        <p className="text-sm text-muted">Select the zone where you want to shop.</p>
                         <input className="input w-full my-4" type="text" aria-label="Search zones" placeholder="Search for an area or service zone..." value={search} onChange={(e) => setSearch(e.target.value)}></input>
 
                         {
@@ -85,19 +85,19 @@ export default function ZonePage() {
                                     <span className="text-primary"><Icon name="pin" /></span>
                                     <span>
                                         <span className="block font-bold">{z.zoneName}</span>
-                                        <span className="block text-[13px] text-muted">{z.boundaryDefinition}</span>
+                                        <span className="block text-sm text-muted">{z.boundaryDefinition}</span>
                                     </span>
                                     {(z.zoneId == chosenId) ? (<span className="ml-auto text-primary"><Icon name="check" /></span>) : (<></>)}
                                 </button>
                             ))
                         }
                         <ListState loading={list.loading} error={list.error} count={shown.length} emptyText={(zones.length == 0) ? "No zone is open yet." : "No zone matches your search."} onRetry={list.reload} />
-                        {(shown.length > 0) ? (<p className="text-[13px] text-muted">{shown.length} available zones</p>) : (<></>)}
+                        {(shown.length > 0) ? (<p className="text-sm text-muted">{shown.length} available zones</p>) : (<></>)}
                     </div>
 
                     <div className="card p-5">
                         <h2 className="text-lg font-bold">Can&apos;t find your area?</h2>
-                        <p className="text-[13px] text-muted">Shopping may not be available there yet. Choose another zone or contact customer support.</p>
+                        <p className="text-sm text-muted">Shopping may not be available there yet. Choose another zone or contact customer support.</p>
                         <Link href="/complaints" className="link inline-block mt-3">Contact support →</Link>
                     </div>
                 </div>
@@ -106,10 +106,10 @@ export default function ZonePage() {
                     <div className="card p-5">
                         <h2 className="text-lg font-bold">Your selected zone</h2>
                         <div className="rounded-[10px] bg-mint p-4 my-3">
-                            <p className="text-[13px] text-muted">CURRENT SELECTION</p>
+                            <p className="text-sm text-muted">CURRENT SELECTION</p>
                             <p className="text-[22px] font-bold text-primary">{chosen?.zoneName ?? "None yet"}</p>
                         </div>
-                        <ul className="text-[13px] leading-8 mb-3">
+                        <ul className="text-sm leading-8 mb-3">
                             <li>✓ Browse products available in your selected zone.</li>
                             <li>✓ Shop from verified local merchants.</li>
                             <li>✓ Collect your order from the store.</li>
@@ -121,7 +121,7 @@ export default function ZonePage() {
 
                     <div className="card p-5">
                         <h2 className="text-lg font-bold mb-2">How service zones work</h2>
-                        <ol className="list-decimal ml-4 text-[13px] leading-8">
+                        <ol className="list-decimal ml-4 text-sm leading-8">
                             <li>Choose an available area.</li>
                             <li>Browse products and stores in that area.</li>
                             <li>Pay online and collect your order at the store.</li>
