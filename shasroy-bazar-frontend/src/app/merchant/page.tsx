@@ -6,6 +6,8 @@ import { Merchant, Order, Product } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
+import DashboardBars from "@/components/DashboardBars"
+import { stockCounts } from "@/lib/dashboardData"
 import SalesChart from "@/components/SalesChart"
 import DaysLeft from "@/components/DaysLeft"
 import ListState from "@/components/ListState"
@@ -53,6 +55,13 @@ export default function MerchantDashboard() {
                 <StatCard label="Total orders" value={show(ord.data, orders.length)} />
                 <StatCard label="Total sales" value={show(ord.data, "Tk " + sales.toFixed(2))} color="gold" note="Before refunds" />
                 <StatCard label="Low stock items" value={show(prod.data, lowStock.length)} />
+            </div>
+
+            <div className="mb-6">
+                {prod.loading ? <p role="status">Loading inventory...</p> : prod.error ?
+                    <div role="alert">{prod.error} <button className="link" onClick={prod.reload}>Retry</button></div> :
+                    <DashboardBars title="Listings by stock level" note="Number of listings, excluding removed products"
+                        rows={stockCounts(products)} empty="Add a listing to see stock levels." />}
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-6">
