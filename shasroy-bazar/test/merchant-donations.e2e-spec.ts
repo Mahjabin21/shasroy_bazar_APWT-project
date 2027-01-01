@@ -104,15 +104,18 @@ describe('Merchant donations (e2e)', () => {
   });
 
   it('two rejections sent at the same moment give the stock back only once', async () => {
-    const listingId = await newProduct(10);
-    const donation = (await donate(listingId, 4).expect(201)).body.donation_id as number;
+    // one round can pass by luck when the requests do not overlap, so it is repeated
+    for (let round = 0; round < 15; round++) {
+      const listingId = await newProduct(10);
+      const donation = (await donate(listingId, 4).expect(201)).body.donation_id as number;
 
-    const answers = await Promise.all([1, 2, 3].map(() =>
-      send('patch', `/donations/reject/${donation}`, admin, { rejection_reason: 'Too close to expiry' })));
+      const answers = await Promise.all([1, 2, 3].map(() =>
+        send('patch', `/donations/reject/${donation}`, admin, { rejection_reason: 'Too close to expiry' })));
 
-    expect(answers.filter((a) => a.status === 200)).toHaveLength(1);
-    expect(answers.filter((a) => a.status === 400)).toHaveLength(2);
-    expect(await stockOf(listingId)).toBe(10);
+      expect(answers.filter((a) => a.status === 200)).toHaveLength(1);
+      expect(answers.filter((a) => a.status === 400)).toHaveLength(2);
+      expect(await stockOf(listingId)).toBe(10);
+    }
   });
 
   it('five donations of all the stock at the same moment: only one is saved', async () => {
