@@ -29,3 +29,19 @@ describe('CreateAdvertisementDto content_url (FR-56)', () => {
     expect(await errorsFor('ftp://example.com/banner.png')).toHaveLength(1);
   });
 });
+
+describe('CreateAdvertisementDto budget (FR-56)', () => {
+  async function budgetErrors(budget: unknown) {
+    const dto = plainToInstance(CreateAdvertisementDto, { campaign_name: 'Winter Food Drive', content_url: 'https://example.com/a.png', start_date: '2027-01-10', end_date: '2027-01-20', budget });
+    return (await validate(dto)).filter((e) => e.property === 'budget');
+  }
+
+  it('accepts whole taka', async () => {
+    expect(await budgetErrors(1)).toHaveLength(0);
+    expect(await budgetErrors(5000)).toHaveLength(0);
+  });
+
+  it('refuses decimals, zero, negatives, text and an amount that does not fit', async () => {
+    for (const budget of [0.19, 500.5, 0, -5, 'abc', '', 100000000]) expect(await budgetErrors(budget)).toHaveLength(1);
+  });
+});

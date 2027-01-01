@@ -1,10 +1,11 @@
 
 import {
   IsDateString,
+  IsInt,
   IsNotEmpty,
-  IsNumber,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -36,7 +37,9 @@ export class CreateAdvertisementDto {
   end_date: string;
 
   @IsNotEmpty()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
+  // whole taka only; the largest amount that fits in the database
+  @IsInt({ message: 'budget must be a whole number' })
+  @Min(1)
+  @Max(99999999)
   budget: number;
 }

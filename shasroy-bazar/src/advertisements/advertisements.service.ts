@@ -280,6 +280,7 @@ export class AdvertisementsService {
   // ADMIN: GET ALL ADVERTISEMENTS
   async getAllAdvertisements() {
     return await this.adRepo.find({
+      order: { ad_id: 'ASC' },
       relations: {
         organization: true,
         reviewedByAdmin: true,

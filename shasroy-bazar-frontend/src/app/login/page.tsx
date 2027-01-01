@@ -3,9 +3,9 @@ import { Suspense, useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
-import { getRole, getToken, saveLogin, Role } from "@/lib/auth"
+import { getRole, getToken, openAfterLoginChange, saveLogin, Role } from "@/lib/auth"
 import { MerchantApplication } from "@/lib/types"
 import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
@@ -70,7 +70,6 @@ function LoginStart() {
 
 function LoginForm({ startRole }: { startRole: Role }) {
 
-    const router = useRouter()
     const { sending, error, send, clearError } = useSend()
 
     let [formData, setFormData] = useState<FormData>({
@@ -180,10 +179,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
             axios.post(API_URL + "/auth/logout", {}, authHeader(oldToken)).catch(() => { })
         }
 
-        router.push((formData.role == "admin") ? "/admin" : (formData.role == "merchant") ? "/merchant" : "/customer")
-
-        // re-render the sidebar (a server component) with the new login
-        router.refresh()
+        openAfterLoginChange((formData.role == "admin") ? "/admin" : (formData.role == "merchant") ? "/merchant" : "/customer")
     }
 
     const roles: { value: Role, label: string }[] = [

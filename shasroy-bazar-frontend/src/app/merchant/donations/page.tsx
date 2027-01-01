@@ -10,7 +10,7 @@ import StatCard from "@/components/StatCard"
 export type FormData = {
     listing_id: number,
     zone_id: number,
-    quantity: number,
+    quantity: string,   // as typed: empty shows the example text
 }
 
 export type ErrorData =
@@ -35,7 +35,7 @@ export default function MerchantDonationsPage() {
     let [donations, setDonations] = useState<Donation[]>([])
     let [reload, setReload] = useState<number>(0)
 
-    let [formData, setFormData] = useState<FormData>({ listing_id: 0, zone_id: 0, quantity: 1 })
+    let [formData, setFormData] = useState<FormData>({ listing_id: 0, zone_id: 0, quantity: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
@@ -74,13 +74,15 @@ export default function MerchantDonationsPage() {
             errorObj.zone_id = "Choose a service zone"
         }
 
-        if (formData.quantity < 1) {
-            errorObj.quantity = "Quantity must be at least 1"
+        const quantity = Number(formData.quantity)
+
+        if (!Number.isInteger(quantity) || quantity < 1) {
+            errorObj.quantity = "Quantity must be a whole number of at least 1"
         }
         else {
             const product = products.find((p) => p.listingId == formData.listing_id)
 
-            if (product && formData.quantity > Number(product.quantityAvailable)) {
+            if (product && quantity > Number(product.quantityAvailable)) {
                 errorObj.quantity = "Only " + Number(product.quantityAvailable) + " in stock"
             }
         }
@@ -96,9 +98,9 @@ export default function MerchantDonationsPage() {
         setSending(true)
 
         try {
-            await axios.post(API_URL + "/donations/merchant-donate", formData, authHeader())
+            await axios.post(API_URL + "/donations/merchant-donate", { ...formData, quantity: Number(formData.quantity) }, authHeader())
             setSuccess("Donation submitted. An administrator will allocate it to a verified organization.")
-            setFormData({ ...formData, listing_id: 0, quantity: 1 })
+            setFormData({ ...formData, listing_id: 0, quantity: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -181,7 +183,7 @@ export default function MerchantDonationsPage() {
                     <span className="error-text">{errorData.zone_id}</span>
 
                     <label className="label mt-4">Quantity</label>
-                    <input className="input w-full" type="number" min="1" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: Number(e.target.value) })}></input>
+                    <input className="input w-full" type="number" min="0" step="any" placeholder="e.g. 2" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}></input>
                     <span className="error-text">{errorData.quantity}</span>
 
                     <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Send donation request"}></input>
