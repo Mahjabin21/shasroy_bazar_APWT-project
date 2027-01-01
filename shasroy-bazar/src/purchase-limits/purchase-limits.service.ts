@@ -7,6 +7,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  EntityManager,
   LessThanOrEqual,
   MoreThan,
   Repository,
@@ -29,12 +30,6 @@ export class PurchaseLimitsService {
 
     @InjectRepository(PurchaseLimitTrackingEntity)
     private readonly trackingRepo: Repository<PurchaseLimitTrackingEntity>,
-
-    @InjectRepository(ProductBundle)
-    private readonly bundleRepo: Repository<ProductBundle>,
-
-    @InjectRepository(BundleItem)
-    private readonly bundleItemRepo: Repository<BundleItem>,
   ) {}
 
   isValidTrackingPeriod(
@@ -155,6 +150,7 @@ export class PurchaseLimitsService {
 
   // Expand direct products and bundles into product quantities.
   async calculateProductQuantities(
+    manager: EntityManager,
     items: {
       listing_id?: number;
       bundle_id?: number;
@@ -184,7 +180,7 @@ export class PurchaseLimitsService {
       }
 
       if (item.bundle_id !== undefined) {
-        const bundle = await this.bundleRepo.findOne({
+        const bundle = await manager.getRepository(ProductBundle).findOne({
           where: { bundleId: item.bundle_id },
         });
 
@@ -194,7 +190,7 @@ export class PurchaseLimitsService {
           );
         }
 
-        const bundleItems = await this.bundleItemRepo.find({
+        const bundleItems = await manager.getRepository(BundleItem).find({
           where: { bundleId: item.bundle_id },
         });
 
@@ -236,7 +232,11 @@ export class PurchaseLimitsService {
     return quantities;
   }
 
+  // FR-34: run this and recordPurchases() in the transaction that places the
+  // order, after the products are locked. Two orders of one customer for the
+  // same product then go one by one, and the second one sees the first.
   async checkPurchaseLimits(
+    manager: EntityManager,
     userId: number,
     items: {
       listing_id?: number;
@@ -245,10 +245,10 @@ export class PurchaseLimitsService {
     }[],
   ): Promise<void> {
     const quantities =
-      await this.calculateProductQuantities(items);
+      await this.calculateProductQuantities(manager, items);
 
     for (const [listingId, quantity] of quantities) {
-      const limit = await this.limitRepo.findOne({
+      const limit = await manager.getRepository(PurchaseLimitEntity).findOne({
         where: { listing_id: listingId },
       });
       if (!limit) {
@@ -256,6 +256,7 @@ export class PurchaseLimitsService {
       }
 
       const tracking = await this.findActiveTracking(
+        manager,
         userId,
         limit,
       );
@@ -275,6 +276,7 @@ export class PurchaseLimitsService {
   }
 
   async recordPurchases(
+    manager: EntityManager,
     userId: number,
     items: {
       listing_id?: number;
@@ -282,11 +284,12 @@ export class PurchaseLimitsService {
       quantity: number;
     }[],
   ): Promise<void> {
+    const trackingRepo = manager.getRepository(PurchaseLimitTrackingEntity);
     const quantities =
-      await this.calculateProductQuantities(items);
+      await this.calculateProductQuantities(manager, items);
 
     for (const [listingId, quantity] of quantities) {
-      const limit = await this.limitRepo.findOne({
+      const limit = await manager.getRepository(PurchaseLimitEntity).findOne({
         where: { listing_id: listingId },
       });
       if (!limit) {
@@ -294,13 +297,14 @@ export class PurchaseLimitsService {
       }
 
       const tracking = await this.findActiveTracking(
+        manager,
         userId,
         limit,
       );
 
       if (tracking) {
         tracking.purchase_count += quantity;
-        await this.trackingRepo.save(tracking);
+        await trackingRepo.save(tracking);
         continue;
       }
 
@@ -321,7 +325,7 @@ export class PurchaseLimitsService {
         );
       }
 
-      const newTracking = this.trackingRepo.create({
+      const newTracking = trackingRepo.create({
         user_id: userId,
         listing_id: listingId,
         period_type: limit.period_type,
@@ -329,7 +333,7 @@ export class PurchaseLimitsService {
         period_start: periodStart,
         period_end: periodEnd,
       });
-      await this.trackingRepo.save(newTracking);
+      await trackingRepo.save(newTracking);
     }
   }
 
@@ -345,11 +349,12 @@ export class PurchaseLimitsService {
   }
 
   private async findActiveTracking(
+    manager: EntityManager,
     userId: number,
     limit: PurchaseLimitEntity,
   ): Promise<PurchaseLimitTrackingEntity | null> {
     const now = new Date();
-    return await this.trackingRepo.findOne({
+    return await manager.getRepository(PurchaseLimitTrackingEntity).findOne({
       where: {
         user_id: userId,
         listing_id: limit.listing_id,
