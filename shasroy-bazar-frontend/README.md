@@ -131,7 +131,7 @@ Products show the merchant's photo link. Without a photo, `src/lib/foodArt.ts` p
 (Unsplash, free licence; sources in `public/photos/LICENSE.txt`). The banners and category tiles use the same photos. Fonts: DM Sans and Frank Ruhl Libre (SIL Open Font License).
 
 In Figma but not built, because the backend has no route for them: merchant Payouts, merchant Advertisements
-(ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map, file upload.
+(ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map.
 
 ## 11. Shared parts
 
@@ -172,4 +172,19 @@ async function save() {
 
 - Login is stored in cookies (not httpOnly) so both client pages and server pages can read it.
 - `prefer-const` is turned off in `eslint.config.mjs` because the course style is `let [x, setX] = useState()`.
-- Photos and documents are entered as links, because the backend stores URLs (it has no file upload).
+- The expiry photo uses a file picker. Other photo and document fields still use links.
+
+## 13. Merchant expiry photos
+
+The Next.js server needs CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.
+Set them in the frontend .env.local or the frontend hosting dashboard, then restart Next.js.
+Keep all three server-side. EXPIRY_API_URL optionally overrides the Nest origin for server requests
+inside containers. The default uses NEXT_PUBLIC_API_URL or http://localhost:3000.
+Use the normal Cloudinary delivery domain. No unsigned preset is needed.
+
+The file picker sends the selected JPEG or PNG (at most 3 MiB) to POST /api/expiry-photo.
+The route checks the bearer token through the merchant-only Nest profile endpoint and signs
+a Cloudinary upload. Only the returned URL is saved through the existing product API.
+An edit can keep the old URL. Uploaded photos are accessible by URL. Upload product labels only.
+Abandoned or replaced images remain in the expiry folder. Review unused assets and set storage
+alerts and request limits before public use. Existing product API clients can still submit URLs.

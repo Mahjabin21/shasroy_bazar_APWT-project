@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import ExpiryPhoto from "@/components/ExpiryPhoto"
 import axios from "axios"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -47,6 +48,7 @@ export default function EditProduct() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    const [uploading, setUploading] = useState(false)
     let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
@@ -77,7 +79,7 @@ export default function EditProduct() {
         setError("")
 
         if (!editForm.expiryPhotoUrl.startsWith("http")) {
-            setError("Expiry photo must be a link starting with http:// or https://")
+            setError("Upload a photo of the printed expiry date")
             return
         }
 
@@ -163,13 +165,13 @@ export default function EditProduct() {
                                 <label className="label mt-3">Expiry date</label>
                                 <input className="input w-full" type="date" value={editForm.expiryDate} onChange={(e) => setEditForm({ ...editForm, expiryDate: e.target.value })}></input>
 
-                                <label className="label mt-3">Expiry date photo link</label>
-                                <input className="input w-full" type="text" value={editForm.expiryPhotoUrl} onChange={(e) => setEditForm({ ...editForm, expiryPhotoUrl: e.target.value })}></input>
+                                <ExpiryPhoto value={editForm.expiryPhotoUrl} disabled={sending || uploading} busy={setUploading}
+                                    onPhoto={url => setEditForm(old => ({ ...old, expiryPhotoUrl: url }))} />
 
                                 <label className="label mt-3">Product photo link</label>
                                 <input className="input w-full" type="text" value={editForm.productPhotoUrl} onChange={(e) => setEditForm({ ...editForm, productPhotoUrl: e.target.value })}></input>
 
-                                <button className="btn btn-primary mt-4" disabled={sending} onClick={saveChanges}>Save changes</button>
+                                <button className="btn btn-primary mt-4" disabled={sending || uploading} onClick={saveChanges}>Save changes</button>
                             </div>
 
                             <div className="card p-6 min-w-0">
@@ -188,7 +190,7 @@ export default function EditProduct() {
                                 <input className="input w-full mt-2" type="text" placeholder="Note (optional)" value={stockForm.note} onChange={(e) => setStockForm({ ...stockForm, note: e.target.value })}></input>
                                 {(stockError) ? (<p className="error-text">{stockError}</p>) : (<></>)}
 
-                                <button className="btn btn-primary mt-3" disabled={sending} onClick={adjustStock}>Update stock</button>
+                                <button className="btn btn-primary mt-3" disabled={sending || uploading} onClick={adjustStock}>Update stock</button>
 
                                 <h3 className="font-bold mt-6 mb-2">Stock history</h3>
                                 {
