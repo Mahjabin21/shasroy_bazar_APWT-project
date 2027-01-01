@@ -11,6 +11,7 @@ import {
   LessThanOrEqual,
   MoreThan,
   Repository,
+  In,
 } from 'typeorm';
 
 import { PurchaseLimitEntity } from './entities/purchase-limit.entity.js';
@@ -55,38 +56,60 @@ export class PurchaseLimitsService {
   async setLimit(
     dto: SetPurchaseLimitDto,
   ): Promise<PurchaseLimitEntity> {
-    // FR-34: a limit can only be set for an existing product listing
-    const listing = await this.limitRepo.manager.findOne(Product, {
-      where: { listingId: dto.listing_id },
+    return await this.limitRepo.manager.transaction(async (manager) => {
+      const limitRepo = manager.getRepository(PurchaseLimitEntity);
+
+      // FR-34: a limit can only be set for an existing product listing.
+      // The product is locked, so two limits saved at once for one product
+      // go one by one, and the second one changes the first.
+      const listing = await manager.findOne(Product, {
+        where: { listingId: dto.listing_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!listing) {
+        throw new NotFoundException(
+          `Product listing ${dto.listing_id} not found`,
+        );
+      }
+
+      const existing = await limitRepo.findOne({
+        where: { listing_id: dto.listing_id },
+      });
+
+      if (existing) {
+        existing.max_quantity = dto.max_quantity;
+        existing.period_type =
+          dto.period_type ?? existing.period_type;
+
+        return await limitRepo.save(existing);
+      }
+
+      const newLimit = limitRepo.create({
+        listing_id: dto.listing_id,
+        max_quantity: dto.max_quantity,
+        period_type: dto.period_type ?? 'daily',
+      });
+      return await limitRepo.save(newLimit);
     });
-    if (!listing) {
-      throw new NotFoundException(
-        `Product listing ${dto.listing_id} not found`,
-      );
-    }
-
-    const existing = await this.limitRepo.findOne({
-      where: { listing_id: dto.listing_id },
-    });
-
-    if (existing) {
-      existing.max_quantity = dto.max_quantity;
-      existing.period_type =
-        dto.period_type ?? existing.period_type;
-
-      return await this.limitRepo.save(existing);
-    }
-
-    const newLimit = this.limitRepo.create({
-      listing_id: dto.listing_id,
-      max_quantity: dto.max_quantity,
-      period_type: dto.period_type ?? 'daily',
-    });
-    return await this.limitRepo.save(newLimit);
   }
 
-  async getAllLimits(): Promise<PurchaseLimitEntity[]> {
-    return await this.limitRepo.find();
+  // With the product name, because a sold-out or hidden product is not in the
+  // product list that the admin page loads.
+  async getAllLimits(): Promise<(PurchaseLimitEntity & { product_name: string })[]> {
+    const limits = await this.limitRepo.find({
+      order: { purchase_limit_id: 'DESC' },
+    });
+    const products = await this.limitRepo.manager.find(Product, {
+      select: { listingId: true, productName: true },
+      where: { listingId: In(limits.map((limit) => limit.listing_id)) },
+    });
+    const names = new Map(products.map((p) => [p.listingId, p.productName]));
+
+    return limits.map((limit) =>
+      Object.assign(limit, {
+        product_name: names.get(limit.listing_id) ?? `Listing #${limit.listing_id}`,
+      }),
+    );
   }
 
   async getLimitByListing(

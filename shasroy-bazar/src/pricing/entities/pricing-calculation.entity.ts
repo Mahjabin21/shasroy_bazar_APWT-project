@@ -20,7 +20,7 @@ export class PricingCalculation {
   @Column({ name: 'bundle_id', type: 'int', nullable: true })
   bundleId: number | null;
 
-  // MARKET_REFERENCE | MERCHANT_ORIGINAL_PRICE | BUNDLE_COMPONENTS
+  // MRP | MARKET_REFERENCE (older rows also have MERCHANT_ORIGINAL_PRICE)
   @Column({ name: 'reference_source', type: 'varchar', length: 30 })
   referenceSource: string;
 

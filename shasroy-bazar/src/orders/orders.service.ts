@@ -784,16 +784,6 @@ export class OrdersService {
         throw new NotFoundException(`Order ${orderId} not found`);
       }
 
-      if (order.order_status !== 'Ready for Pickup') {
-        throw new BadRequestException(
-          'Only orders marked Ready for Pickup can be collected',
-        );
-      }
-
-      if (!order.pickup_code || order.pickup_code !== dto.pickup_code) {
-        throw new BadRequestException('Invalid or expired pickup code');
-      }
-
       const items = await itemRepo.find({
         where: { order_id: orderId },
       });
@@ -803,7 +793,8 @@ export class OrdersService {
       }
 
       // Every product and bundle in an order must belong to the merchant
-      // who is confirming the handover.
+      // who is confirming the handover. This comes before the code is compared,
+      // so the answer never tells another store whether a code is right.
       for (const item of items) {
         if (item.listing_id !== null) {
           const product = await productRepo.findOne({
@@ -826,6 +817,16 @@ export class OrdersService {
             );
           }
         }
+      }
+
+      if (order.order_status !== 'Ready for Pickup') {
+        throw new BadRequestException(
+          'Only orders marked Ready for Pickup can be collected',
+        );
+      }
+
+      if (!order.pickup_code || order.pickup_code !== dto.pickup_code) {
+        throw new BadRequestException('Invalid or expired pickup code');
       }
 
       order.order_status = 'Picked Up';
