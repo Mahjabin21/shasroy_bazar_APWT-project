@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import axios from "axios"
 import { cookies } from "next/headers"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
@@ -10,12 +11,22 @@ import LineChart from "@/components/LineChart"
 import PieChart from "@/components/PieChart"
 import { statusLabel } from "@/lib/chartColors"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
 
 
 // SSR: the report is fetched on the server on every request
 export const instant = false
 
-export default async function AdminReportsPage() {
+export default function AdminReportsPage() {
+    return (
+        <Suspense fallback={<div className="card"><ListState loading={true} count={0} emptyText="" /></div>}>
+            <Reports />
+        </Suspense>
+    )
+}
+
+
+async function Reports() {
 
     const token = (await cookies()).get("token")?.value ?? ""
 

@@ -1,7 +1,9 @@
 "use client"
 import { useState } from "react"
 import axios from "axios"
+import Link from "next/link"
 import { API_URL, authHeader } from "@/lib/api"
+import { PurchaseLimit, periodNames } from "@/lib/purchaseLimit"
 import { ProductSearchResult } from "@/lib/types"
 import Message from "@/components/Message"
 import ListState from "@/components/ListState"
@@ -11,13 +13,9 @@ import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
 import useDebounce from "@/hooks/useDebounce"
 
-export type PurchaseLimit = {
-    purchase_limit_id: number,
-    listing_id: number,
+// the list also has the name of the product
+export type NamedLimit = PurchaseLimit & {
     product_name: string,
-    max_quantity: number,
-    period_type: string,
-    created_at: string,
 }
 
 export type FormData = {
@@ -25,8 +23,6 @@ export type FormData = {
     max_quantity: number,
     period_type: string,
 }
-
-const periodNames: Record<string, string> = { daily: "day", weekly: "week", monthly: "month" }
 
 
 export default function PurchaseLimitsPage() {
@@ -36,12 +32,12 @@ export default function PurchaseLimitsPage() {
 
     let [formData, setFormData] = useState<FormData>({ listing_id: 0, max_quantity: 5, period_type: "daily" })
     let [formError, setFormError] = useState<string>("")
-    let [removing, setRemoving] = useState<PurchaseLimit | null>(null)
+    let [removing, setRemoving] = useState<NamedLimit | null>(null)
     let [search, setSearch] = useState<string>("")
 
     const word = useDebounce(search).trim()
 
-    const list = useFetch<PurchaseLimit[]>("/purchase-limits")
+    const list = useFetch<NamedLimit[]>("/purchase-limits")
     const limits = list.data ?? []
 
     // the backend sends at most 100 products, the search box finds the others
@@ -68,7 +64,7 @@ export default function PurchaseLimitsPage() {
         }
     }
 
-    async function deleteLimit(limit: PurchaseLimit) {
+    async function deleteLimit(limit: NamedLimit) {
         const ok = await send(() => axios.delete(API_URL + "/purchase-limits/" + limit.purchase_limit_id, authHeader()))
 
         if (ok) {
@@ -124,7 +120,7 @@ export default function PurchaseLimitsPage() {
                                 {
                                     limits.map((l) => (
                                         <tr key={l.purchase_limit_id}>
-                                            <td>{l.product_name} <span className="text-muted">(#{l.listing_id})</span></td>
+                                            <td><Link href={"/admin/purchase-limits/" + l.listing_id} className="link">{l.product_name}</Link> <span className="text-muted">(#{l.listing_id})</span></td>
                                             <td>{l.max_quantity} per {periodNames[l.period_type] ?? l.period_type}</td>
                                             <td>{new Date(l.created_at).toLocaleDateString()}</td>
                                             <td className="text-right"><button className="link-danger" onClick={() => { clearError(); setRemoving(l) }}>Remove</button></td>
