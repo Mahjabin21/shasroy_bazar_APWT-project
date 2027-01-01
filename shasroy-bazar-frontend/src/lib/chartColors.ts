@@ -13,15 +13,15 @@ const colors: Record<string, string> = {
     // good
     "approved": green, "verified": green, "active": green, "success": green, "delivered": green, "resolved": green, "completed": green,
     // waiting
-    "pending": yellow, "submitted": yellow, "initiated": yellow,
+    "pending": yellow, "submitted": yellow, "initiated": yellow, "under review": yellow,
     // on the way
     "assigned": blue, "pending payment": blue, "allocated": blue, "refunded": blue,
     // bad
-    "rejected": red, "failed": red, "removed": red, "cancelled": red,
+    "rejected": red, "failed": red, "removed": red,
     // stopped for now, or being worked on
-    "suspended": purple, "in progress": purple,
+    "suspended": purple, "in progress": purple, "needs refund": purple,
     // finished or nothing yet
-    "closed": gray, "deactivated": gray, "not submitted": gray,
+    "closed": gray, "cancelled": gray, "expired": gray, "deactivated": gray, "not submitted": gray,
 }
 
 

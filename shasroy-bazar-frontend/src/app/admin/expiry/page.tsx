@@ -6,6 +6,7 @@ import Message from "@/components/Message"
 
 export type RemovalRecord = {
     removalId: number,
+    product: { listingId: number, productName: string },
     recordedExpiryDate: string,
     thresholdDays: number,
     removalTimestamp: string,
@@ -19,6 +20,7 @@ export default function AdminExpiryPage() {
     let [reload, setReload] = useState<number>(0)
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -45,6 +47,7 @@ export default function AdminExpiryPage() {
             setError("Threshold must be a whole number of days between 1 and 365.")
             return
         }
+        setSending(true)
 
         try {
             await axios.patch(API_URL + "/expiry/settings", { thresholdDays: threshold }, authHeader())
@@ -54,11 +57,15 @@ export default function AdminExpiryPage() {
         catch (err) {
             setError(getErrorMessage(err))
         }
+        finally {
+            setSending(false)
+        }
     }
 
     async function runCheck() {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             const res = await axios.post<{ checkedCount: number, removedCount: number }>(API_URL + "/expiry/check", {}, authHeader())
@@ -67,6 +74,9 @@ export default function AdminExpiryPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -81,8 +91,8 @@ export default function AdminExpiryPage() {
                 <span className="font-semibold">Remove products with</span>
                 <input className="input w-24" type="number" min="1" max="365" value={threshold} onChange={(e) => setThreshold(Number(e.target.value))}></input>
                 <span className="font-semibold">days or less before expiry</span>
-                <button className="btn btn-primary" onClick={saveThreshold}>Save</button>
-                <button className="btn btn-mint ml-auto" onClick={runCheck}>Run expiry check now</button>
+                <button className="btn btn-primary" disabled={sending} onClick={saveThreshold}>Save</button>
+                <button className="btn btn-mint ml-auto" disabled={sending} onClick={runCheck}>Run expiry check now</button>
             </div>
 
             <h2 className="text-xl font-bold mb-3">Removal records ({removals.length})</h2>
@@ -91,13 +101,14 @@ export default function AdminExpiryPage() {
                     <div className="table-box">
                         <table className="table">
                             <thead>
-                                <tr><th>Record</th><th>Expiry date on product</th><th>Threshold used</th><th>Removed at</th></tr>
+                                <tr><th>Record</th><th>Product</th><th>Expiry date on product</th><th>Threshold used</th><th>Removed at</th></tr>
                             </thead>
                             <tbody>
                                 {
                                     removals.map((r) => (
                                         <tr key={r.removalId}>
                                             <td>#{r.removalId}</td>
+                                            <td className="font-semibold">{r.product.productName} <span className="text-muted font-normal">#{r.product.listingId}</span></td>
                                             <td>{r.recordedExpiryDate}</td>
                                             <td>{r.thresholdDays} days</td>
                                             <td>{new Date(r.removalTimestamp).toLocaleString()}</td>

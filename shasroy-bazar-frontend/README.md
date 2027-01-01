@@ -10,7 +10,7 @@ Built with the same setup and coding style as the course repository: Next.js 16.
 
 Already applied in `shasroy_bazar_APWT-project-main/shasroy-bazar`:
 
-- CORS for `http://localhost:3001` (`src/main.ts`)
+- CORS for the frontend address (`FRONTEND_URL`, `src/main.ts`)
 - `GET /merchants/zones` (a merchant's own service zones)
 - `item_name` on order items, so orders show names instead of ids
 - pickup code removed from the merchant's order list; PIN and password hashes removed from all responses
@@ -29,7 +29,8 @@ npm install
 npm run dev            # open http://localhost:3001
 ```
 
-The backend address is set in one place: `src/lib/api.ts` (`API_URL`).
+The backend address is `http://localhost:3000`. For another address, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL`.
+The code reads it in one place: `src/lib/api.ts` (`API_URL`).
 
 ## 3. First administrator
 
@@ -122,7 +123,41 @@ Products show the merchant's photo link. Without a photo, `src/lib/foodArt.ts` p
 In Figma but not built, because the backend has no route for them: merchant Payouts, merchant Advertisements
 (ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map, file upload.
 
-## 11. Notes
+## 11. Shared parts
+
+Use these on every page, so all pages work and look the same. Working examples: `src/app/admin/users/page.tsx`,
+`src/app/admin/zones/page.tsx` and, for a page with two forms, `src/app/merchant/profile/page.tsx`.
+
+| Part | Use it for |
+| --- | --- |
+| `hooks/useFetch` | Load data when the page opens: gives `data`, `loading`, `error`, `reload` and stops old requests |
+| `hooks/useSend` | Send a form or a button action once, even on a double-click: gives `send`, `sending`, `error` |
+| `hooks/useCountdown` | Seconds until something is allowed again, for example "Send a new code in 60 s" |
+| `hooks/useDebounce` | Wait until the person stops typing before searching |
+| `hooks/usePages` + `Pagination` | Split a long list into pages. If the backend already sends pages, use only `Pagination` |
+| `Toast` (`useToast`) | Short success message after an action |
+| `Message` | Error that stays on the page, for example above a form |
+| `ConfirmModal` | Ask before an important action, with or without a reason. Use it in place of `window.confirm` and `window.prompt` |
+| `Modal` | Show details in a window |
+| `ListState` | Loading, error with "Try again", and empty message under a table or cards |
+| `SubmitButton` | Main button of a form; it is off while sending |
+
+```tsx
+const { data, loading, error, reload } = useFetch<Zone[]>("/service-zones")
+const { sending, error: sendError, send } = useSend()
+const showToast = useToast()
+
+async function save() {
+    const ok = await send(() => axios.post(API_URL + "/service-zones/create-service-zone", body, authHeader()))
+
+    if (ok) {
+        showToast("Zone saved.")
+        reload()
+    }
+}
+```
+
+## 12. Notes
 
 - Login is stored in cookies (not httpOnly) so both client pages and server pages can read it.
 - `prefer-const` is turned off in `eslint.config.mjs` because the course style is `let [x, setX] = useState()`.

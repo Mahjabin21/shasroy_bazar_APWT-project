@@ -1,6 +1,6 @@
 import {Injectable,NotFoundException,ConflictException,BadRequestException} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, QueryFailedError, Raw, Repository } from 'typeorm';
 import { ServiceZone } from './entities/service-zone.entity.js';
 import { Administrator } from '../administrator/entities/administrator.entity.js';
 import { CreateServiceZoneDto } from './dto/create-service-zone.dto.js';
@@ -20,16 +20,7 @@ export class ServiceZonesService {
   // 1. Create a new service zone
   async create(dto: CreateServiceZoneDto, adminId: number) {
 
-    // Check whether the zone name already exists
-    const existingZone = await this.zoneRepository.findOne({
-      where: { 
-        zoneName: dto.zoneName 
-    },
-    });
-
-    if (existingZone) {
-      throw new ConflictException('Zone name already exists');
-    }
+    await this.checkName(dto.zoneName);
 
     // Find the administrator who is creating the zone
     const administrator = await this.adminRepository.findOne({
@@ -53,7 +44,7 @@ export class ServiceZonesService {
     });
 
     // Save the zone in the database
-    const savedZone = await this.zoneRepository.save(newZone);
+    const savedZone = await this.saveZone(newZone);
 
 return {
   message: 'Service zone created successfully',
@@ -113,22 +104,35 @@ return {
       throw new NotFoundException('Service zone not found');
     }
 
-    // Check duplicate zone name
-    if (dto.zoneName && dto.zoneName !== zone.zoneName) {
-
-      const existingZone = await this.zoneRepository.findOne({
-        where: { 
-            zoneName: dto.zoneName 
-        },
-      });
-
-      if (existingZone) {
-        throw new ConflictException('Zone name already exists');
-      }
+    if (dto.zoneName) {
+      await this.checkName(dto.zoneName, zoneId);
     }
 
     Object.assign(zone, dto);
-    return this.zoneRepository.save(zone);
+    return this.saveZone(zone);
+  }
+
+  // "uttara" and "Uttara" are the same zone
+  private async checkName(zoneName: string, ownZoneId = 0) {
+    const used = await this.zoneRepository.existsBy({
+      zoneName: Raw((column) => `LOWER(${column}) = LOWER(:zoneName)`, { zoneName }),
+      zoneId: Not(ownZoneId),
+    });
+    if (used) {
+      throw new ConflictException('Zone name already exists');
+    }
+  }
+
+  // Two equal zones sent at the same moment both pass checkName. The database stops the second one here
+  private async saveZone(zone: ServiceZone) {
+    try {
+      return await this.zoneRepository.save(zone);
+    } catch (error) {
+      if (error instanceof QueryFailedError && (error.driverError as { constraint?: string }).constraint === 'UQ_service_zone_name') {
+        throw new ConflictException('Zone name already exists');
+      }
+      throw error;
+    }
   }
 
   // 5. Activate or deactivate a zone

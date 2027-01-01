@@ -64,6 +64,14 @@ export class Product {
   })
   merchantOriginalPrice: string | number | null;
 
+  // D-05: the price printed on the pack, with its photo. Only for packaged goods
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  mrp: string | number | null;
+
+  @Column({ name: 'mrp_photo_url', type: 'text', nullable: true })
+  mrpPhotoUrl: string | null;
+
+  // FR-23: null means on hold, no market price was found yet
   @Column({
     name: 'system_price',
     type: 'decimal',

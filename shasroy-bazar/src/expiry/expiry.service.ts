@@ -218,6 +218,8 @@ export class ExpiryService {
   // GET EXPIRY REMOVAL HISTORY
   async findAllRemovalRecords() {
     return this.removalRepository.find({
+      // FR-21: the administrator must see which product was removed
+      relations: { product: true },
       order: {
         removalTimestamp: 'DESC',
       },

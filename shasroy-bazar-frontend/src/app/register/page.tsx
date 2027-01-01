@@ -3,9 +3,11 @@ import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
-import { API_URL, getErrorMessage } from "@/lib/api"
+import { API_URL } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
+import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
+import SubmitButton from "@/components/SubmitButton"
 import BrandPanel from "@/components/BrandPanel"
 import VerifyEmail, { type CodeSentData } from "./VerifyEmail"
 
@@ -46,9 +48,8 @@ export default function RegisterPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     // filled after the backend emails a code: the page then shows step 2
     let [sent, setSent] = useState<CodeSentData>()
-    let [busy, setBusy] = useState<boolean>(false)
     let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    const { sending, error, send } = useSend()
 
     const Validate = () => {
 
@@ -107,10 +108,8 @@ export default function RegisterPage() {
 
     const sendData = async () => {
         setSuccess("")
-        setError("")
-        setBusy(true)
 
-        try {
+        await send(async () => {
             const res = await axios.post<CodeSentData>(API_URL + "/auth/register", {
                 fullName: formData.fullName.trim(),
                 mobileNumber: formData.mobileNumber,
@@ -121,12 +120,7 @@ export default function RegisterPage() {
             })
 
             setSent(res.data)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setBusy(false)
+        })
     }
 
     const showAccountCreated = () => {
@@ -219,7 +213,7 @@ export default function RegisterPage() {
                             </label>
                             <span className="error-text">{errorData.termsConsent}</span>
 
-                            <input className="btn btn-primary mt-5 w-full" type="submit" disabled={busy} value="Continue"></input>
+                            <SubmitButton className="btn btn-primary mt-5 w-full" text="Continue" sending={sending} sendingText="Sending the code..." />
                         </form>
 
                         <Message success={success} error={error} />

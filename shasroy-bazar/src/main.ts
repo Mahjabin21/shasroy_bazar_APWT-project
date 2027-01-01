@@ -2,13 +2,23 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+
+import { frontendUrl, trustedProxies } from './common/deploy-settings.js';
+import { securityHeaders } from './common/middleware/security-headers.middleware.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Allow the Next.js frontend (http://localhost:3001) to call this API from the browser
+  // Behind a host's proxy: use the visitor's own IP address for the limits (TRUST_PROXY in .env)
+  app.set('trust proxy', trustedProxies());
+
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+
+  // Allow the Next.js frontend (FRONTEND_URL in .env) to call this API from the browser
   app.enableCors({
-    origin: 'http://localhost:3001',
+    origin: frontendUrl(),
     methods: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   });

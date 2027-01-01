@@ -18,6 +18,7 @@ import { User } from '../users/entities/user.entity.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
+import { openStore } from '../common/open-store.js';
 @Injectable()
 export class DonationsService {
   constructor(
@@ -72,8 +73,8 @@ export class DonationsService {
     // available in the donation zone (merchant zone + listing zones, if any)
     const merchant = await this.dataSource
       .getRepository(Merchant)
-      .findOne({ where: { merchantId: product.merchantId } });
-    if (!merchant || merchant.status !== 'approved') {
+      .findOne({ where: { merchantId: product.merchantId, ...openStore } });
+    if (!merchant) {
       throw new BadRequestException('This product is not eligible for donation');
     }
     const servesZone = await this.dataSource
@@ -285,6 +286,16 @@ export class DonationsService {
       throw new BadRequestException('Only pending donations can be rejected');
     }
     await this.dataSource.transaction(async (manager) => {
+      // lock the donation and check again, so two rejections sent at the same moment
+      // give the merchant's stock back only once (M05)
+      const locked = await manager.getRepository(Donation).findOne({
+        where: { donation_id: id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!locked || locked.donation_status !== 'pending') {
+        throw new BadRequestException('Only pending donations can be rejected');
+      }
+
       donation.donation_status = 'rejected';
       donation.rejection_reason = data.rejection_reason;
       await manager.getRepository(Donation).save(donation);

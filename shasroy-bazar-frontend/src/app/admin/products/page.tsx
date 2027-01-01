@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product, ProductSearchResult } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
@@ -24,6 +26,24 @@ export type PriceCalculation = {
     discountPercent: string,
     calculatedPrice: string,
     calculatedAt: string,
+    // the market price that was used, empty for a price on the pack
+    reference: {
+        sourceName: string,
+        priceDate: string,
+        isOld: boolean,
+    } | null,
+}
+
+
+// where the price of a calculation comes from, in words
+function sourceText(c: PriceCalculation): string {
+    if (c.referenceSource == "MRP") {
+        return "Price on the pack (MRP)"
+    }
+    if (c.reference) {
+        return c.reference.sourceName + ", " + c.reference.priceDate
+    }
+    return (c.referenceSource == "MERCHANT_ORIGINAL_PRICE") ? "The merchant's own price (old rule)" : "Market price"
 }
 
 
@@ -31,6 +51,7 @@ export default function AdminProductsPage() {
 
     let [pending, setPending] = useState<PendingProduct[]>([])
     let [products, setProducts] = useState<Product[]>([])
+    let [total, setTotal] = useState<number>(0)
     let [search, setSearch] = useState<string>("")
     let [query, setQuery] = useState<string>("")
     let [calc, setCalc] = useState<{ listingId: number, rows: PriceCalculation[] } | null>(null)
@@ -38,18 +59,21 @@ export default function AdminProductsPage() {
     let [reload, setReload] = useState<number>(0)
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
             try {
                 const p = await axios.get<{ products: PendingProduct[] }>(API_URL + "/administrator/products/pending", authHeader())
-                setPending(p.data.products)
+                // a listing that is already removed needs no review
+                setPending(p.data.products.filter((x) => x.listingStatus != "REMOVED"))
 
                 const params: Record<string, string | number> = { limit: 100 }
                 if (query) params.q = query
 
                 const all = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: params })
                 setProducts(all.data.items)
+                setTotal(all.data.pagination.total)
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -62,6 +86,7 @@ export default function AdminProductsPage() {
     async function run(action: () => Promise<unknown>, message: string) {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await action()
@@ -70,6 +95,9 @@ export default function AdminProductsPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -101,10 +129,9 @@ export default function AdminProductsPage() {
         <div>
             <Message success={success} error={error} />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
                 <StatCard label="Pending listings" value={pending.length} color="gold" />
-                <StatCard label="Live listings" value={products.length} color="mint" />
-                <StatCard label="Out of stock" value={products.filter((p) => Number(p.quantityAvailable) == 0).length} />
+                <StatCard label={(query) ? "Live listings found" : "Live listings in stock"} value={total} color="mint" />
             </div>
 
             {
@@ -117,7 +144,8 @@ export default function AdminProductsPage() {
                         {
                             calc.rows.map((c) => (
                                 <p key={c.calculationId} className="border-b border-line last:border-0 py-2.5">
-                                    {c.referenceSource}: reference Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {sourceText(c)}: Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {(c.reference?.isOld) ? (<span className="block text-sm font-semibold text-gold-text">This market price is older than 7 days. Check it on the Pricing page.</span>) : (<></>)}
                                 </p>
                             ))
                         }
@@ -158,17 +186,17 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">#{p.merchantId}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td>{Number(p.quantityAvailable)} {p.unit}</td>
-                                            <td className="font-semibold whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="font-semibold whitespace-nowrap">{salePrice(p)}</td>
                                             <td className="text-muted whitespace-nowrap">{p.expiryDate}</td>
                                             <td><StatusBadge status={p.listingStatus} /></td>
                                             <td>
                                                 <span className="flex gap-2">
                                                     <button className="btn btn-white" onClick={() => showPricing(p.listingId)}>Pricing</button>
-                                                    <button className="btn btn-gold" onClick={() => withReason("suspend",
+                                                    <button className="btn btn-gold" disabled={sending} onClick={() => withReason("suspend",
                                                         (reason) => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/suspend", { reason: reason }, authHeader()),
                                                         p.productName + " suspended."
                                                     )}>Suspend</button>
-                                                    <button className="btn btn-danger" onClick={() => withReason("remove",
+                                                    <button className="btn btn-danger" disabled={sending} onClick={() => withReason("remove",
                                                         (reason) => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/remove", { reason: reason }, authHeader()),
                                                         p.productName + " removed."
                                                     )}>Remove</button>
@@ -197,19 +225,25 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">{p.merchant.businessName}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td className="whitespace-nowrap">Tk {p.merchantOriginalPrice}</td>
-                                            <td className="font-semibold text-primary whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="whitespace-nowrap">
+                                                <span className="font-semibold text-primary">{salePrice(p)}</span>
+                                                {(p.mrp) ? (<span className="block text-xs text-muted">MRP Tk {p.mrp}</span>) : (<></>)}
+                                                {(p.systemPrice == null) ? (<Link href="/admin/pricing" className="link block text-xs">Add a market price</Link>) : (<></>)}
+                                            </td>
                                             <td><DaysLeft expiryDate={p.expiryDate} /></td>
                                             <td>
                                                 <a href={p.expiryPhotoUrl} target="_blank" className="link block">Expiry photo</a>
                                                 {(p.productPhotoUrl) ? (<a href={p.productPhotoUrl} target="_blank" className="link block">Product photo</a>) : (<></>)}
+                                                {(p.mrpPhotoUrl) ? (<a href={p.mrpPhotoUrl} target="_blank" className="link block">MRP photo</a>) : (<></>)}
                                             </td>
                                             <td>
                                                 <span className="flex gap-2">
-                                                    <button className="btn btn-mint" onClick={() => run(
+                                                    {(p.systemPrice != null) ? (<button className="btn btn-white" onClick={() => showPricing(p.listingId)}>Pricing</button>) : (<></>)}
+                                                    <button className="btn btn-mint" disabled={sending || p.systemPrice == null} onClick={() => run(
                                                         () => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/approve", {}, authHeader()),
                                                         p.productName + " approved."
                                                     )}>Approve</button>
-                                                    <button className="btn btn-danger" onClick={() => withReason("reject",
+                                                    <button className="btn btn-danger" disabled={sending} onClick={() => withReason("reject",
                                                         (reason) => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/reject", { reason: reason }, authHeader()),
                                                         p.productName + " rejected."
                                                     )}>Reject</button>
@@ -222,6 +256,7 @@ export default function AdminProductsPage() {
                         </table>
                     )
                 }
+                {(tab == "Live" && total > products.length) ? (<p className="text-muted p-6">Showing the newest {products.length} of {total}. Search by name to find the others.</p>) : (<></>)}
                 {(tab != "Live" && pending.length == 0) ? (<p className="text-muted p-6">No listings to review.</p>) : (<></>)}
             </div>
 

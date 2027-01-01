@@ -5,6 +5,7 @@ import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import { daysLeft } from "@/lib/dates"
 import DaysLeft from "@/components/DaysLeft"
 import StatCard from "@/components/StatCard"
@@ -22,7 +23,8 @@ export default function MerchantExpiryPage() {
         async function loadData() {
             try {
                 const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data)
+                // removed products are no longer for sale, so there is nothing left to do for them
+                setProducts(res.data.filter((p) => p.listingStatus != "REMOVED"))
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -69,9 +71,15 @@ export default function MerchantExpiryPage() {
                                         <td><span className="flex items-center gap-2.5 font-semibold"><ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />{p.productName}</span></td>
                                         <td>{Number(p.quantityAvailable)} {p.unit}</td>
                                         <td className="text-muted">{p.expiryDate}</td>
-                                        <td className="font-semibold">Tk {p.systemPrice}</td>
+                                        <td className="font-semibold">{salePrice(p)}</td>
                                         <td><DaysLeft expiryDate={p.expiryDate} /></td>
-                                        <td><Link href="/merchant/donations" className="btn btn-gold">Donate</Link></td>
+                                        <td>
+                                            {
+                                                (p.listingStatus == "ACTIVE" && p.moderationStatus == "APPROVED" && Number(p.quantityAvailable) > 0) ? (
+                                                    <Link href="/merchant/donations" className="btn btn-gold">Donate</Link>
+                                                ) : (<></>)
+                                            }
+                                        </td>
                                     </tr>
                                 ))
                             }

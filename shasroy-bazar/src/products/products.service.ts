@@ -5,11 +5,12 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 import { ExpirySetting } from '../expiry/entities/expiry-setting.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { PricingService } from '../pricing/pricing.service.js';
+import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
 import { SearchProductsDto } from './dto/search-products.dto.js';
 import { ServiceZone } from '../service-zones/entities/service-zone.entity.js';
 
@@ -21,6 +22,7 @@ import {
 
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
+import { OPEN_STORE } from '../common/open-store.js';
 
 @Injectable()
 export class ProductsService {
@@ -41,6 +43,8 @@ export class ProductsService {
     private readonly userRepository: Repository<User>,
 
     private readonly pricingService: PricingService,
+
+    private readonly dataSource: DataSource,
   ) {}
 
   // FR-20 / BR-04: configured expiry threshold (default 7 days)
@@ -134,7 +138,6 @@ export class ProductsService {
       );
     }
 
-    // Calculate customer price (one-third of original price)
     // FR-20 / BR-04: block listings already inside the expiry threshold
     await this.checkOutsideThreshold(expiryDate);
 
@@ -144,14 +147,11 @@ export class ProductsService {
       createProductDto.zoneIds,
     );
 
-    // FR-23..26: system-calculated price (merchant price is informational)
-    const price = await this.pricingService.calculateListingPrice({
-      category: createProductDto.category,
-      productName: createProductDto.productName,
-      unit: createProductDto.unit,
-      merchantOriginalPrice: Number(createProductDto.merchantOriginalPrice),
-    });
-    const systemPrice = price.systemPrice;
+    const mrp = createProductDto.mrp ?? null;
+    const mrpPhotoUrl = createProductDto.mrpPhotoUrl ?? null;
+    if ((mrp === null) !== (mrpPhotoUrl === null)) {
+      throw new BadRequestException('Send the price printed on the pack (MRP) together with a photo of it.');
+    }
 
     const product = this.productRepository.create({
       productName: createProductDto.productName,
@@ -164,7 +164,9 @@ export class ProductsService {
       expiryPhotoUrl: createProductDto.expiryPhotoUrl,
       merchantId,
       merchantOriginalPrice: createProductDto.merchantOriginalPrice,
-      systemPrice,
+      mrp,
+      mrpPhotoUrl,
+      systemPrice: null,
       listingStatus: ProductListingStatus.ACTIVE,
       moderationStatus: ProductModerationStatus.PENDING,
       reviewReason: null,
@@ -173,12 +175,24 @@ export class ProductsService {
       zones,
     });
 
-    const saved = await this.productRepository.save(product);
-    await this.pricingService.recordCalculation(
-      { listingId: saved.listingId },
-      price,
-    );
-    return saved;
+    // FR-23..26: the system calculates the price (merchant price is informational).
+    // No price found: the listing is saved on hold, without a price.
+    return this.dataSource.transaction(async (manager) => {
+      await this.pricingService.waitForPriceChanges(manager);
+      const price = await this.pricingService.calculateListingPrice({
+        category: product.category,
+        productName: product.productName,
+        unit: product.unit,
+        mrp,
+      }, manager);
+
+      product.systemPrice = price?.systemPrice ?? null;
+      const saved = await manager.getRepository(Product).save(product);
+      if (price) {
+        await this.pricingService.recordCalculation({ listingId: saved.listingId }, price, manager);
+      }
+      return saved;
+    });
   }
 
   // FR-30 and FR-31: Search and filter active products available in a zone.
@@ -220,16 +234,15 @@ export class ProductsService {
       .andWhere('product.moderationStatus = :moderationStatus', {
           moderationStatus: ProductModerationStatus.APPROVED,
       })
-      .andWhere('merchant.status = :merchantStatus', {
-        merchantStatus: 'approved',
-      })
+      .andWhere(OPEN_STORE)
       .andWhere('product.quantityAvailable > 0')
       .andWhere('product.expiryDate >= CURRENT_DATE');
 
     if (filters.q?.trim()) {
       query.andWhere(
         '(LOWER(product.productName) LIKE LOWER(:search) OR LOWER(product.description) LIKE LOWER(:search))',
-        { search: `%${filters.q.trim()}%` },
+        // % and _ mean "anything" in LIKE, so they are searched as normal characters
+        { search: `%${filters.q.trim().replace(/[\\%_]/g, '\\$&')}%` },
       );
     }
 
@@ -299,6 +312,8 @@ export class ProductsService {
     const [items, total] = await query
       .distinct(true)
       .orderBy(sortColumn, sortOrder)
+      // same price or date: the id decides, so no product is repeated or missing on the next page
+      .addOrderBy('product.listingId', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
@@ -337,13 +352,18 @@ export class ProductsService {
   // GET ONE PRODUCT
   async findOne(
     listingId: number,
-    requester?: { role: string; userId?: number },
+    requester?: { role: string; userId?: number; merchantId?: number },
   ) {
     const product = await this.productRepository.findOne({
       where: { listingId },
     });
 
     if (!product) {
+      throw new NotFoundException('Product listing not found.');
+    }
+
+    // A store sees only its own listings here, never the unapproved ones of another store
+    if (requester?.role === 'merchant' && product.merchantId !== requester.merchantId) {
       throw new NotFoundException('Product listing not found.');
     }
 
@@ -358,7 +378,7 @@ export class ProductsService {
           .where('product.listingId = :listingId', { listingId })
           .andWhere('product.listingStatus = :status', { status: ProductListingStatus.ACTIVE })
           .andWhere('product.moderationStatus = :mod', { mod: ProductModerationStatus.APPROVED })
-          .andWhere('merchant.status = :ms', { ms: 'approved' })
+          .andWhere(OPEN_STORE)
           .andWhere('product.expiryDate >= CURRENT_DATE')
           .andWhere(
             '(NOT EXISTS (SELECT 1 FROM listing_zone lz WHERE lz.listing_id = product.listing_id) ' +
@@ -374,14 +394,12 @@ export class ProductsService {
     return product;
   }
 
-  // UPDATE PRODUCT
-  async update(
-    listingId: number,
-    merchantId: number,
-    updateProductDto: UpdateProductDto,
-  ) {
-    const product = await this.productRepository.findOne({
+  // Locked until the transaction ends, so an order, a stock change or the expiry check
+  // at the same moment is never overwritten with old values
+  private async findOwnListing(manager: EntityManager, listingId: number, merchantId: number) {
+    const product = await manager.getRepository(Product).findOne({
       where: { listingId, merchantId },
+      lock: { mode: 'pessimistic_write' },
     });
 
     if (!product) {
@@ -389,6 +407,28 @@ export class ProductsService {
         'Product listing not found or does not belong to this merchant.',
       );
     }
+
+    return product;
+  }
+
+  // UPDATE PRODUCT
+  async update(
+    listingId: number,
+    merchantId: number,
+    updateProductDto: UpdateProductDto,
+  ) {
+    return this.dataSource.transaction((manager) =>
+      this.updateLocked(manager, listingId, merchantId, updateProductDto),
+    );
+  }
+
+  private async updateLocked(
+    manager: EntityManager,
+    listingId: number,
+    merchantId: number,
+    updateProductDto: UpdateProductDto,
+  ) {
+    const product = await this.findOwnListing(manager, listingId, merchantId);
 
     if (product.listingStatus === ProductListingStatus.REMOVED) {
       throw new BadRequestException(
@@ -425,6 +465,11 @@ export class ProductsService {
     }
 
     if (updateProductDto.quantityAvailable !== undefined) {
+      // FR-18: every stock change is in the stock history
+      const change = updateProductDto.quantityAvailable - Number(product.quantityAvailable);
+      if (change !== 0) {
+        await recordInventoryEvent(manager, listingId, merchantId, change, 'CORRECTION', 'Changed in the product form');
+      }
       product.quantityAvailable = updateProductDto.quantityAvailable;
     }
 
@@ -447,24 +492,17 @@ export class ProductsService {
     product.reviewedAt = null;
     product.reviewedByAdmin = null;
 
-    return this.productRepository.save(product);
-    
+    return manager.getRepository(Product).save(product);
   }
 
   // DELETE PRODUCT (SOFT REMOVAL)
   async remove(listingId: number, merchantId: number) {
-    const product = await this.productRepository.findOne({
-      where: { listingId, merchantId },
+    return this.dataSource.transaction(async (manager) => {
+      const product = await this.findOwnListing(manager, listingId, merchantId);
+
+      product.listingStatus = ProductListingStatus.REMOVED;
+
+      return manager.getRepository(Product).save(product);
     });
-
-    if (!product) {
-      throw new NotFoundException(
-        'Product listing not found or does not belong to this merchant.',
-      );
-    }
-
-    product.listingStatus = ProductListingStatus.REMOVED;
-
-    return this.productRepository.save(product);
   }
 }

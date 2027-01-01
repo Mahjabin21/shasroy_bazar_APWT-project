@@ -34,7 +34,7 @@ import { User } from '../users/entities/user.entity.js';
 
 import { PurchaseLimitsService } from '../purchase-limits/purchase-limits.service.js';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { LessThan } from 'typeorm';
+import { In, LessThan } from 'typeorm';
 import { ProductModerationStatus } from '../products/entities/product.entity.js';
 import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
@@ -44,6 +44,7 @@ import {
   restoreOrderStock,
   addItemNames,
 } from './order-helpers.js';
+import { openStore } from '../common/open-store.js';
 
 // FR-45: statuses a merchant may move an order to, by current status.
 // 'Confirmed' is only set by a verified payment; 'Picked Up' only by the
@@ -75,7 +76,6 @@ export class OrdersService {
       throw new BadRequestException('At least one order item is required');
     }
 
-    // FR-34: Check purchase limits for products and bundle components.
     // FR-02: only eKYC-verified customers can purchase
     // FR-06 / FR-07: orders are placed in the customer's selected zone
     const customer = await this.dataSource.getRepository(User).findOne({
@@ -101,9 +101,7 @@ export class OrdersService {
       );
     }
 
-    await this.purchaseLimitsService.checkPurchaseLimits(userId, dto.items);
-
-    const savedOrderResult = await this.dataSource.transaction(
+    return this.dataSource.transaction(
       async (manager) => {
         const productRepo = manager.getRepository(Product);
         const bundleRepo = manager.getRepository(ProductBundle);
@@ -191,11 +189,12 @@ export class OrdersService {
             );
           }
 
-          // FR-13: products of non-approved (e.g. suspended) merchants cannot be sold
+          // FR-13: products of non-approved (e.g. suspended) merchants cannot be sold.
+          // A store whose owner's account is blocked is closed too
           const owner = await manager.getRepository(Merchant).findOne({
-            where: { merchantId: product.merchantId },
+            where: { merchantId: product.merchantId, ...openStore },
           });
-          if (!owner || owner.status !== 'approved') {
+          if (!owner) {
             throw new BadRequestException(
               `${product.productName} is not available`,
             );
@@ -235,6 +234,31 @@ export class OrdersService {
 
           return product;
         };
+
+        // NFR09: lock every bundle, then every product, always from the lowest id.
+        // Two customers with the same products in a different order then wait in
+        // one line, instead of blocking each other (a database deadlock).
+        const bundleIds = dto.items.flatMap((item) => item.bundle_id ?? []);
+        await bundleRepo.find({
+          where: { bundleId: In(bundleIds) },
+          order: { bundleId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const bundleProducts = await bundleItemRepo.find({
+          where: { bundleId: In(bundleIds) },
+        });
+        const listingIds = dto.items
+          .flatMap((item) => item.listing_id ?? [])
+          .concat(bundleProducts.map((item) => item.listingId));
+        await productRepo.find({
+          where: { listingId: In(listingIds) },
+          order: { listingId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+
+        // FR-34: Check purchase limits for products and bundle components.
+        // The products are locked now, so orders sent together cannot pass the limit.
+        await this.purchaseLimitsService.checkPurchaseLimits(manager, userId, dto.items);
 
         // Process each order item.
         for (const item of dto.items) {
@@ -433,6 +457,9 @@ export class OrdersService {
 
         await itemRepo.save(savedOrderItems);
 
+        // FR-35: count the purchase together with the order, or not at all.
+        await this.purchaseLimitsService.recordPurchases(manager, userId, dto.items);
+
         // FR-71: Notify customer and merchant that an order was placed.
         const notificationRepo = manager.getRepository(Notification);
 
@@ -474,11 +501,6 @@ export class OrdersService {
         });
       },
     );
-
-    // Record purchase quantities after successful order creation.
-    await this.purchaseLimitsService.recordPurchases(userId, dto.items);
-
-    return savedOrderResult;
   }
 
   // 2. Get all orders
@@ -762,16 +784,6 @@ export class OrdersService {
         throw new NotFoundException(`Order ${orderId} not found`);
       }
 
-      if (order.order_status !== 'Ready for Pickup') {
-        throw new BadRequestException(
-          'Only orders marked Ready for Pickup can be collected',
-        );
-      }
-
-      if (!order.pickup_code || order.pickup_code !== dto.pickup_code) {
-        throw new BadRequestException('Invalid or expired pickup code');
-      }
-
       const items = await itemRepo.find({
         where: { order_id: orderId },
       });
@@ -781,7 +793,8 @@ export class OrdersService {
       }
 
       // Every product and bundle in an order must belong to the merchant
-      // who is confirming the handover.
+      // who is confirming the handover. This comes before the code is compared,
+      // so the answer never tells another store whether a code is right.
       for (const item of items) {
         if (item.listing_id !== null) {
           const product = await productRepo.findOne({
@@ -804,6 +817,16 @@ export class OrdersService {
             );
           }
         }
+      }
+
+      if (order.order_status !== 'Ready for Pickup') {
+        throw new BadRequestException(
+          'Only orders marked Ready for Pickup can be collected',
+        );
+      }
+
+      if (!order.pickup_code || order.pickup_code !== dto.pickup_code) {
+        throw new BadRequestException('Invalid or expired pickup code');
       }
 
       order.order_status = 'Picked Up';

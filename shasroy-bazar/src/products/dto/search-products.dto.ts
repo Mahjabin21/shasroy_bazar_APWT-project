@@ -47,7 +47,7 @@ export class SearchProductsDto {
 
   @ApiPropertyOptional({ example: '2026-12-10' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   expiryBefore?: string;
 
   @ApiPropertyOptional({

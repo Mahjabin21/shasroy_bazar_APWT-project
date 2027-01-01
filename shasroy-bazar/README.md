@@ -89,6 +89,24 @@ If the terminal says `Email could not be sent`, look at the number after it:
 
 After you pull this change, run `npm install` and `npm run migration:run`. Accounts made before it keep working without an email.
 
+### Market prices
+
+The selling price is a market price minus the discount. The first source with a price is used:
+
+1. The price printed on the pack (MRP), sent by the merchant with a photo and checked by the admin.
+2. The market price on the admin's Pricing page: imported from a CSV file or typed by an admin.
+3. No price: the listing waits on hold until an admin adds one.
+
+Make the CSV file from the TCB daily report. The middle of the lowest and the highest price is used:
+
+```csv
+category,productName,unit,lowestPrice,highestPrice
+Grains,Basmati Rice,kg,160,180
+```
+
+Category, product name and unit must be written like in the listing (capital letters do not matter). An imported price
+is marked old after 7 days, but it is still used. A change of more than 30% must be confirmed.
+
 ### Changing a table
 
 Tables change only through migrations. After you edit an entity:
@@ -99,6 +117,24 @@ $ npm run migration:run
 ```
 
 Commit the new migration file in the same Pull Request as the entity. `npm run migration:revert` undoes the last migration.
+
+### Settings for a hosted server
+
+All steps for Neon, Render and Vercel are in `HOSTING.md` (repository root).
+
+Nothing to set on your own laptop. On a server, set these too:
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| `FRONTEND_URL` | Backend | Live address of the website. Only this address may call the API (CORS) |
+| `BACKEND_URL` | Backend | Live address of the API |
+| `DB_SSL` | Backend | `true`. The certificate of the database is checked |
+| `TRUST_PROXY` | Backend | How many proxies of the host are in front of the API. Without it, all visitors share one limit |
+| `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | Backend | Makes the first admin when there is none. Delete the password after the first start |
+| `TZ` | Backend | `Asia/Dhaka`, together with the same time zone in the database (see `HOSTING.md`) |
+| `NEXT_PUBLIC_API_URL` | Frontend | Live address of the API. Set it before `npm run build`, because the build saves it into the pages |
+
+`npm run db:create`, `db:reset` and `db:seed` refuse to run when `DB_SSL` is `true`: they are only for a local database.
 
 ## Compile and run the project
 

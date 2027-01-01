@@ -4,15 +4,10 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { percentOff, salePrice } from "@/lib/prices"
 import StatCard from "@/components/StatCard"
 import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
-
-
-// how much cheaper the system price is than the merchant's own price
-function percentOff(p: Product): number {
-    return Math.round((1 - Number(p.systemPrice) / Number(p.merchantOriginalPrice)) * 100)
-}
 
 
 export default function MerchantPricingPage() {
@@ -24,7 +19,7 @@ export default function MerchantPricingPage() {
         async function loadData() {
             try {
                 const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data)
+                setProducts(res.data.filter((p) => p.listingStatus != "REMOVED"))
             }
             catch (err) {
                 setError(getErrorMessage(err))
@@ -61,9 +56,9 @@ export default function MerchantPricingPage() {
                                     products.map((p) => (
                                         <tr key={p.listingId}>
                                             <td><span className="flex items-center gap-2.5 font-semibold"><ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />{p.productName}</span></td>
-                                            <td className="text-muted line-through">Tk {p.merchantOriginalPrice}</td>
-                                            <td><span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-2.5 py-1">{percentOff(p)}% OFF</span></td>
-                                            <td className="font-semibold text-primary">Tk {p.systemPrice}</td>
+                                            <td className={(percentOff(p) > 0) ? "text-muted line-through" : "text-muted"}>Tk {p.merchantOriginalPrice}</td>
+                                            <td>{(percentOff(p) > 0) ? (<span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-2.5 py-1">{percentOff(p)}% OFF</span>) : (<span className="text-muted">No discount</span>)}</td>
+                                            <td className="font-semibold text-primary">{salePrice(p)}</td>
                                             <td className="text-muted">{p.unit}</td>
                                         </tr>
                                     ))
@@ -81,6 +76,7 @@ export default function MerchantPricingPage() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-1">Sale price</p>
                         <p className="font-semibold">Market reference price − platform discount</p>
                     </div>
+                    <p className="text-muted mt-3">The reference price is the price printed on the pack (MRP) when you sent it, or else a market price from the administrator. &quot;On hold&quot; means that no price was found yet. You get a notification when it has one.</p>
                     <p className="text-muted mt-3">Bundle prices are added up from the sale prices of their products.</p>
                 </div>
             </div>

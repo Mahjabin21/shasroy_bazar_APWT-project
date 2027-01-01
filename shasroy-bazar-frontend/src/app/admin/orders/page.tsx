@@ -1,66 +1,56 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import Pagination from "@/components/Pagination"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
+import usePages from "@/hooks/usePages"
 
 
 export default function AdminOrdersPage() {
 
-    let [orders, setOrders] = useState<Order[]>([])
+    const showToast = useToast()
+    const { sending, error, send } = useSend()
+
     let [status, setStatus] = useState<string>("")
-    let [reload, setReload] = useState<number>(0)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Order[]>(API_URL + "/orders", authHeader())
-                setOrders(res.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload])
+    const list = useFetch<Order[]>("/orders")
+    const orders = list.data ?? []
 
     async function releaseReservations() {
-        setSuccess("")
-        setError("")
-
-        try {
+        await send(async () => {
             const res = await axios.post<{ checked: number, released: number }>(API_URL + "/orders/release-expired-reservations", {}, authHeader())
-            setSuccess("Checked " + res.data.checked + " unpaid orders, released stock for " + res.data.released + ".")
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+            showToast((res.data.released == 0) ? "No expired reservations." : "Released the stock of " + res.data.released + " unpaid order(s).")
+            list.reload()
+        })
     }
 
     const statuses = Array.from(new Set(orders.map((o) => o.order_status)))
-    const shown = (status) ? orders.filter((o) => o.order_status == status) : orders
+    const found = (status) ? orders.filter((o) => o.order_status == status) : orders
+
+    const { shown, page, totalPages, setPage } = usePages(found, 20)
 
 
     return (
         <div>
             <div className="flex flex-wrap items-center gap-3 mb-4">
-                <select className="input ml-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <select className="input ml-auto" aria-label="Order status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
                     <option value="">All statuses</option>
                     {statuses.map((s) => (<option key={s} value={s}>{s}</option>))}
                 </select>
-                <button className="btn btn-mint" onClick={releaseReservations}>
-                    Release expired reservations
+                <button className="btn btn-mint" disabled={sending} onClick={releaseReservations}>
+                    {(sending) ? "Please wait..." : "Release expired reservations"}
                 </button>
             </div>
 
-            <Message success={success} error={error} />
+            <Message error={error} />
 
             <div className="table-box">
                 <table className="table">
@@ -84,6 +74,11 @@ export default function AdminOrdersPage() {
                         }
                     </tbody>
                 </table>
+                <ListState loading={list.loading} error={list.error} count={found.length} emptyText="No orders yet." onRetry={list.reload} />
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                    <p className="text-muted">Showing {shown.length} of {found.length}</p>
+                    <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+                </div>
             </div>
         </div>
     )

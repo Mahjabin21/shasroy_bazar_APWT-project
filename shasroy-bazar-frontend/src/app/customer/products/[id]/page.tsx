@@ -3,6 +3,7 @@ import Link from "next/link"
 import { cookies } from "next/headers"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { percentOff } from "@/lib/prices"
 import AddToCart from "@/components/AddToCart"
 import ProductImage from "@/components/ProductImage"
 import DaysLeft from "@/components/DaysLeft"
@@ -55,9 +56,13 @@ export default async function ProductDetailsPage({ params }: PageProps<"/custome
                                 </div>
                                 <h1 className="text-4xl font-bold mt-2">{product.productName}</h1>
                                 <p className="text-[40px] font-bold text-primary leading-tight mt-3">৳{product.systemPrice} <span className="text-lg font-normal text-muted">/ {product.unit}</span></p>
-                                <p className="text-[13px] text-muted">
-                                    Regular price <s>৳{product.merchantOriginalPrice}</s> · <b className="text-gold-text">You save {Math.round((1 - Number(product.systemPrice) / Number(product.merchantOriginalPrice)) * 100)}%</b>
-                                </p>
+                                {
+                                    (percentOff(product) > 0) ? (
+                                        <p className="text-[13px] text-muted">
+                                            Regular price <s>৳{product.merchantOriginalPrice}</s> · <b className="text-gold-text">You save {percentOff(product)}%</b>
+                                        </p>
+                                    ) : (<></>)
+                                }
 
                                 <div className="flex items-center justify-between gap-3 border-t border-line mt-4 pt-4">
                                     <div>
