@@ -1,12 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import OrderSteps from "@/components/OrderSteps"
+import ConfirmModal from "@/components/ConfirmModal"
+import ListState from "@/components/ListState"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 
 // Which status a merchant can move an order to, from its current status (same rules as the backend)
@@ -28,87 +33,100 @@ const groups: { label: string, statuses: string[] }[] = [
 ]
 
 
+// What the merchant should know before an order is closed. This cannot be undone
+function warning(current: string, next: string): string {
+
+    if (next == "No Show") {
+        return "Only when the customer did not come. The stock goes back on sale and the customer cannot ask for a refund. This cannot be undone."
+    }
+
+    if (current == "Pending Payment") {
+        return "The customer has not paid yet. The stock goes back on sale. This cannot be undone."
+    }
+
+    return "The customer has already paid and can ask for a refund. The stock goes back on sale. This cannot be undone."
+}
+
+
 export default function MerchantOrdersPage() {
 
-    let [orders, setOrders] = useState<Order[]>([])
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
+    const list = useFetch<Order[]>("/orders/merchant/my")
+    const orders = list.data ?? []
+
     let [group, setGroup] = useState<string>("Confirmed")
     let [selectedId, setSelectedId] = useState<number>(0)
     let [codes, setCodes] = useState<Record<number, string>>({})
-    let [reload, setReload] = useState<number>(0)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    let [codeError, setCodeError] = useState<string>("")
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Order[]>(API_URL + "/orders/merchant/my", authHeader())
-                setOrders(res.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
+    // the order and its next status, while the page asks if the merchant is sure
+    let [asking, setAsking] = useState<{ order: Order, status: string } | null>(null)
 
-        loadData()
-    }, [reload])
+    function openOrder(orderId: number) {
+        setSelectedId(orderId)
+        setCodeError("")
+        clearError()
+    }
 
     async function changeStatus(orderId: number, status: string) {
-        setSuccess("")
-        setError("")
+        // keep this order: the first order of the list can be another one after a reload
+        openOrder(orderId)
+        const ok = await send(() => axios.patch(API_URL + "/orders/update-status/" + orderId, { order_status: status }, authHeader()))
 
-        try {
-            await axios.patch(API_URL + "/orders/update-status/" + orderId, { order_status: status }, authHeader())
-            setSuccess("Order #" + orderId + " is now " + status + ".")
+        if (ok) {
+            showToast("Order #" + orderId + " is now " + status + ".")
+            setAsking(null)
             setGroup(groups.find((g) => g.statuses.includes(status))?.label ?? group)
-            setSelectedId(orderId)
-            setReload(reload + 1)
+            openOrder(orderId)
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+
+        // also after an error: the order may have changed since the page was opened
+        list.reload()
     }
 
     async function confirmPickup(orderId: number) {
-        setSuccess("")
-        setError("")
+        openOrder(orderId)
 
         const code = codes[orderId] ?? ""
 
         if (!/^\d{6}$/.test(code)) {
-            setError("The pickup code must be exactly 6 digits.")
+            setCodeError("The pickup code must be exactly 6 digits.")
             return
         }
 
-        try {
-            await axios.post(API_URL + "/orders/" + orderId + "/confirm-pickup", { pickup_code: code }, authHeader())
-            setSuccess("Pickup confirmed for order #" + orderId + ".")
+        const ok = await send(() => axios.post(API_URL + "/orders/" + orderId + "/confirm-pickup", { pickup_code: code }, authHeader()))
+
+        if (ok) {
+            showToast("Pickup confirmed for order #" + orderId + ".")
             setGroup("Completed")
-            setSelectedId(orderId)
-            setReload(reload + 1)
+            openOrder(orderId)
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+
+        list.reload()
     }
 
     const statuses = groups.find((g) => g.label == group)?.statuses ?? []
     const shown = orders.filter((o) => statuses.includes(o.order_status))
-    const selected = shown.find((o) => o.order_id == selectedId) ?? shown[0]
+    // while the page asks if the merchant is sure, the error is shown in that window
+    const pageError = (asking) ? "" : error
+
+    // nothing picked yet: show the first one. A picked order that moved to another group is not replaced
+    const selected = (selectedId == 0) ? shown[0] : shown.find((o) => o.order_id == selectedId)
 
 
     return (
         <div>
-            <Message success={success} error={error} />
-
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
                 {
                     groups.map((g) => (
-                        <button key={g.label} onClick={() => { setGroup(g.label); setSelectedId(0) }}
+                        <button key={g.label} onClick={() => { setGroup(g.label); openOrder(0) }}
                             className={(g.label == group)
                                 ? "text-left rounded-2xl border-2 border-primary bg-mint px-5 py-4 cursor-pointer"
                                 : "text-left rounded-2xl border border-line bg-surface px-5 py-4 hover:border-primary cursor-pointer"}>
                             <span className={(g.label == group) ? "block text-[13px] font-semibold text-primary" : "block text-[13px] font-semibold text-muted"}>{g.label}</span>
-                            <span className="block text-[28px] font-bold leading-tight">{orders.filter((o) => g.statuses.includes(o.order_status)).length}</span>
+                            <span className="block text-[28px] font-bold leading-tight">{(list.data) ? orders.filter((o) => g.statuses.includes(o.order_status)).length : "..."}</span>
                         </button>
                     ))
                 }
@@ -124,7 +142,7 @@ export default function MerchantOrdersPage() {
                         <tbody>
                             {
                                 shown.map((o) => (
-                                    <tr key={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => setSelectedId(o.order_id)}>
+                                    <tr key={o.order_id} className={(o.order_id == selected?.order_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openOrder(o.order_id)}>
                                         <td><button className="font-semibold py-2 cursor-pointer">#{o.order_id}</button></td>
                                         <td>Customer #{o.user_id}</td>
                                         <td>{o.items.length}</td>
@@ -136,64 +154,87 @@ export default function MerchantOrdersPage() {
                             }
                         </tbody>
                     </table>
-                    {(shown.length == 0) ? (<p className="text-muted p-6">No orders here.</p>) : (<></>)}
+                    <ListState loading={list.loading} error={list.error} count={shown.length} emptyText="No orders here." onRetry={list.reload} />
                 </div>
 
-                {
-                    (selected) ? (
-                        <div className="card p-6">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-xl font-bold">Order #{selected.order_id}</h2>
-                                <StatusBadge status={selected.order_status} />
-                            </div>
-                            <p className="text-muted mt-1 mb-4">Customer #{selected.user_id} · placed {new Date(selected.order_created_at).toLocaleString()}</p>
+                <div>
+                    {
+                        (selected) ? (
+                            <div className="card p-6">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-xl font-bold">Order #{selected.order_id}</h2>
+                                    <StatusBadge status={selected.order_status} />
+                                </div>
+                                <p className="text-muted mt-1 mb-4">Customer #{selected.user_id} · placed {new Date(selected.order_created_at).toLocaleString()}</p>
 
-                            <div className="rounded-xl border border-line mb-4">
+                                <div className="rounded-xl border border-line mb-4">
+                                    {
+                                        selected.items.map((item) => (
+                                            <div key={item.item_id} className="flex justify-between border-b border-line px-4 py-2.5">
+                                                <span>{item.item_name} × {item.quantity}</span>
+                                                <span>Tk {(item.quantity * Number(item.unit_price)).toFixed(2)}</span>
+                                            </div>
+                                        ))
+                                    }
+                                    <div className="flex justify-between px-4 py-3 text-[15px] font-semibold">
+                                        <span>Total</span>
+                                        <span>Tk {selected.total_amount}</span>
+                                    </div>
+                                </div>
+
                                 {
-                                    selected.items.map((item) => (
-                                        <div key={item.item_id} className="flex justify-between border-b border-line px-4 py-2.5">
-                                            <span>{item.item_name} × {item.quantity}</span>
-                                            <span>Tk {(item.quantity * Number(item.unit_price)).toFixed(2)}</span>
-                                        </div>
-                                    ))
+                                    (selected.order_status == "Cancelled" || selected.order_status == "No Show") ? (<></>) : (<OrderSteps status={selected.order_status} />)
                                 }
-                                <div className="flex justify-between px-4 py-3 text-[15px] font-semibold">
-                                    <span>Total</span>
-                                    <span>Tk {selected.total_amount}</span>
+
+                                {
+                                    (selected.order_status == "Ready for Pickup") ? (
+                                        <form className="mt-5" onSubmit={(e) => { e.preventDefault(); confirmPickup(selected.order_id) }}>
+                                            <p className="rounded-xl bg-gold-tint border border-gold-line text-gold-text font-medium p-4 mb-4">Ask the customer for their 6-digit pickup code.</p>
+                                            <label className="label" htmlFor="pickup-code">Verify pickup code</label>
+                                            {/* above the input, because on a phone the space under it is often off the screen */}
+                                            <span className="error-text block mb-1.5" role="alert">{codeError || pageError}</span>
+                                            <input id="pickup-code" className="input w-full" type="text" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="6-digit code from customer" value={codes[selected.order_id] ?? ""} onChange={(e) => {
+                                                setCodes({ ...codes, [selected.order_id]: e.target.value })
+                                            }}></input>
+                                            <button className="btn btn-primary w-full mt-3" type="submit" disabled={sending}>{(sending) ? "Please wait..." : "Confirm handover"}</button>
+                                        </form>
+                                    ) : (<></>)
+                                }
+
+                                <div className="flex flex-wrap gap-3 mt-5">
+                                    {
+                                        [...(nextStatuses[selected.order_status] ?? [])].reverse().map((s) => (
+                                            <button key={s} className={(s == "Cancelled" || s == "No Show") ? "btn btn-danger" : "btn btn-primary"} disabled={sending}
+                                                onClick={() => {
+                                                    if (s == "Cancelled" || s == "No Show") {
+                                                        clearError()
+                                                        setAsking({ order: selected, status: s })
+                                                    }
+                                                    else {
+                                                        changeStatus(selected.order_id, s)
+                                                    }
+                                                }}>
+                                                {(s == "Cancelled") ? "Cancel order" : "Mark " + s}
+                                            </button>
+                                        ))
+                                    }
                                 </div>
                             </div>
+                        ) : (<></>)
+                    }
 
-                            {
-                                (selected.order_status == "Cancelled" || selected.order_status == "No Show") ? (<></>) : (<OrderSteps status={selected.order_status} />)
-                            }
-
-                            {
-                                (selected.order_status == "Ready for Pickup") ? (
-                                    <div className="mt-5">
-                                        <p className="rounded-xl bg-gold-tint border border-gold-line text-gold-text font-medium p-4 mb-4">Ask the customer for their 6-digit pickup code.</p>
-                                        <label className="label">Verify pickup code</label>
-                                        <input className="input w-full" type="text" maxLength={6} placeholder="6-digit code from customer" value={codes[selected.order_id] ?? ""} onChange={(e) => {
-                                            setCodes({ ...codes, [selected.order_id]: e.target.value })
-                                        }}></input>
-                                        <button className="btn btn-primary w-full mt-3" onClick={() => confirmPickup(selected.order_id)}>Confirm handover</button>
-                                    </div>
-                                ) : (<></>)
-                            }
-
-                            <div className="flex flex-wrap gap-3 mt-5">
-                                {
-                                    [...(nextStatuses[selected.order_status] ?? [])].reverse().map((s) => (
-                                        <button key={s} className={(s == "Cancelled" || s == "No Show") ? "btn btn-danger" : "btn btn-primary"}
-                                            onClick={() => changeStatus(selected.order_id, s)}>
-                                            {(s == "Cancelled") ? "Cancel order" : "Mark " + s}
-                                        </button>
-                                    ))
-                                }
-                            </div>
-                        </div>
-                    ) : (<></>)
-                }
+                    {/* outside the card, so it stays when the order moves to another group */}
+                    <Message error={(selected?.order_status == "Ready for Pickup") ? "" : pageError} />
+                </div>
             </div>
+
+            {
+                (asking) ? (
+                    <ConfirmModal title={((asking.status == "Cancelled") ? "Cancel order #" : "Mark No Show: order #") + asking.order.order_id + "?"} text={warning(asking.order.order_status, asking.status)}
+                        confirmText={(asking.status == "Cancelled") ? "Yes, cancel order" : "Yes, mark No Show"} sending={sending} error={error}
+                        onConfirm={() => changeStatus(asking.order.order_id, asking.status)} onClose={() => { setAsking(null); clearError() }} />
+                ) : (<></>)
+            }
         </div>
     )
 }

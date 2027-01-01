@@ -184,7 +184,7 @@ async function seed() {
   let categories = [];
   let listings = {};
   for (let p of products) {
-    await call(`market price ${p.name}`, 'post', '/pricing/market-prices', { category: p.category, productName: p.name, unit: p.unit, marketPrice: p.market }, 'admin');
+    await call(`market price ${p.name}`, 'post', '/pricing/market-prices', { category: p.category, productName: p.name, unit: p.unit, marketPrice: p.market, sourceName: 'Demo data' }, 'admin');
     if (!categories.includes(p.category)) {
       await call(`discount rule ${p.category}`, 'post', '/pricing/discount-rules', { category: p.category, discountPercent: 75 }, 'admin');
       categories.push(p.category);
