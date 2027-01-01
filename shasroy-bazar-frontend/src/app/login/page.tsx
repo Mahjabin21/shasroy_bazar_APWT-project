@@ -4,10 +4,12 @@ import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
 import { useRouter, useSearchParams } from "next/navigation"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { getRole, getToken, saveLogin, Role } from "@/lib/auth"
 import { MerchantApplication } from "@/lib/types"
+import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
+import SubmitButton from "@/components/SubmitButton"
 import LogoHeader from "@/components/LogoHeader"
 import BrandPanel from "@/components/BrandPanel"
 import Icon from "@/components/Icon"
@@ -69,6 +71,7 @@ function LoginStart() {
 function LoginForm({ startRole }: { startRole: Role }) {
 
     const router = useRouter()
+    const { sending, error, send, clearError } = useSend()
 
     let [formData, setFormData] = useState<FormData>({
         role: startRole,
@@ -79,7 +82,6 @@ function LoginForm({ startRole }: { startRole: Role }) {
     })
 
     let [errorData, setErrorData] = useState<ErrorData>({})
-    let [error, setError] = useState<string>("")
 
     // switching from the customer account: the store number is filled in, the PIN never is
     useEffect(() => {
@@ -138,19 +140,17 @@ function LoginForm({ startRole }: { startRole: Role }) {
     }
 
     const sendData = async () => {
-        setError("")
 
         // someone who switches is still logged in to the other account
         const oldToken = getToken()
 
-        try {
+        const ok = await send(async () => {
             if (formData.role == "admin") {
                 const res = await axios.post<LoginResponse>(API_URL + "/auth/admin-login", {
                     email: formData.email.trim(),
                     password: formData.password,
                 })
                 saveLogin(res.data.accessToken, "admin", formData.email.trim())
-                router.push("/admin")
             }
             else if (formData.role == "merchant") {
                 const res = await axios.post<LoginResponse>(API_URL + "/auth/merchant-login", {
@@ -158,7 +158,6 @@ function LoginForm({ startRole }: { startRole: Role }) {
                     pin: formData.pin,
                 })
                 saveLogin(res.data.accessToken, "merchant", res.data.merchant?.businessName ?? formData.mobileNumber)
-                router.push("/merchant")
             }
             else {
                 const res = await axios.post<LoginResponse>(API_URL + "/auth/login", {
@@ -166,20 +165,25 @@ function LoginForm({ startRole }: { startRole: Role }) {
                     pin: formData.pin,
                 })
                 saveLogin(res.data.accessToken, "user", formData.mobileNumber)
-                router.push("/customer")
             }
+        })
 
-            if (oldToken) {
-                // the old login stops working; if this fails, it ends by itself within a day
-                axios.post(API_URL + "/auth/logout", {}, authHeader(oldToken)).catch(() => { })
-            }
+        if (!ok) {
+            return
+        }
 
-            // re-render the sidebar (a server component) with the new login
-            router.refresh()
+        // Next.js keeps a visited page in memory, so the PIN and password are cleared
+        setFormData({ ...formData, pin: "", password: "" })
+
+        if (oldToken) {
+            // the old login stops working; if this fails, it ends by itself within a day
+            axios.post(API_URL + "/auth/logout", {}, authHeader(oldToken)).catch(() => { })
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+
+        router.push((formData.role == "admin") ? "/admin" : (formData.role == "merchant") ? "/merchant" : "/customer")
+
+        // re-render the sidebar (a server component) with the new login
+        router.refresh()
     }
 
     const roles: { value: Role, label: string }[] = [
@@ -233,7 +237,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
                     )
                 }
 
-                <input className="btn btn-primary mt-6 w-full" type="submit" value={(formData.role == "admin") ? "Sign in to admin panel" : "Log in"}></input>
+                <SubmitButton className="btn btn-primary mt-6 w-full" text={(formData.role == "admin") ? "Sign in to admin panel" : "Log in"} sending={sending} sendingText="Logging in..." />
             </form>
 
             <Message error={error} />
@@ -254,7 +258,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
                         <button key={r.value} type="button" className="link" onClick={() => {
                             setFormData({ ...formData, role: r.value, mobileNumber: "", pin: "" })
                             setErrorData({})
-                            setError("")
+                            clearError()
                         }}>{r.label}</button>
                     ))
                 }

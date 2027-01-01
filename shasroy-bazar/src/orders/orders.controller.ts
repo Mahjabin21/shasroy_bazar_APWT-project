@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBody, ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { OrdersService } from './orders.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
@@ -19,6 +20,7 @@ import { hidePickupCodes } from './order-helpers.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
+import { PickupCodeGuard } from './pickup-code.guard.js';
 
 @ApiTags('Orders')
 @ApiBearerAuth('JWT-auth')
@@ -111,9 +113,11 @@ export class OrdersController {
     return this.ordersService.getPickupInfo(id, req.user.userId);
   }
 
-
+  // FR-44: 5 tries for one order in 10 minutes, so the code cannot be guessed
   @Post(':id/confirm-pickup')
   @Roles('merchant')
+  @UseGuards(PickupCodeGuard)
+  @Throttle({ default: { ttl: 10 * 60 * 1000, limit: 5 } })
   @ApiOperation({
     summary: 'Confirm customer collection using the pickup code (merchant)',
   })

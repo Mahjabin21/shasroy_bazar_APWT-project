@@ -6,7 +6,16 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-// FR-23: market-price reference used by the pricing engine
+// D-05: where a market price comes from
+export enum PriceSourceType {
+  // the price list that the admin imports, made from the TCB daily report
+  PRICE_LIST = 'PRICE_LIST',
+  // one price typed by an admin
+  ADMIN = 'ADMIN',
+}
+
+// FR-23: market-price reference used by the pricing engine.
+// A new price never changes an old row: the old one stays, not active, as history.
 @Entity('market_price_reference')
 export class MarketPriceReference {
   @PrimaryGeneratedColumn({ name: 'reference_id' })
@@ -24,6 +33,23 @@ export class MarketPriceReference {
 
   @Column({ name: 'market_price', type: 'decimal', precision: 10, scale: 2 })
   marketPrice: string;
+
+  @Column({ name: 'source_type', type: 'varchar', length: 20, default: PriceSourceType.ADMIN })
+  sourceType: PriceSourceType;
+
+  @Column({ name: 'source_name', type: 'varchar', length: 150, default: 'Added by an admin' })
+  sourceName: string;
+
+  // The day of the price, not the day it was saved
+  @Column({ name: 'price_date', type: 'date' })
+  priceDate: string;
+
+  // Only for an imported price: marketPrice is the middle of these two
+  @Column({ name: 'lowest_price', type: 'decimal', precision: 10, scale: 2, nullable: true })
+  lowestPrice: string | null;
+
+  @Column({ name: 'highest_price', type: 'decimal', precision: 10, scale: 2, nullable: true })
+  highestPrice: string | null;
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
