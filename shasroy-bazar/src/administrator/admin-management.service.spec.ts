@@ -30,6 +30,12 @@ describe('Payment channels for the admin (FR-67)', () => {
     expect(channels.reduce((sum, c) => sum + c.orderPayments.total, 0)).toBe(5);
   });
 
+  it('counts a refunded payment as one that went through', async () => {
+    orderRows = [row('Nagad', { total: 4, success: 2, refunded: 1, failed: 1 })];
+    const { channels } = await load();
+    expect(channels.find((c) => c.paymentMethod === 'Nagad')!.successRate).toBe(75);
+  });
+
   it('says that SSLCommerz runs in the sandbox, and never shows the store password', async () => {
     const answer = await load();
     expect(answer.gatewayMode).toBe('SANDBOX');

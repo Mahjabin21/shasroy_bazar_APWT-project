@@ -18,10 +18,22 @@ export function getCart(): CartItem[] {
     let saved = localStorage.getItem("cart")
 
     if (saved) {
-        return JSON.parse(saved) as CartItem[]
+        try {
+            const cart = JSON.parse(saved)
+            return (Array.isArray(cart)) ? cart as CartItem[] : []
+        }
+        catch {
+            // a damaged cart must not break every page: start with an empty one
+            return []
+        }
     }
 
     return []
+}
+
+// The backend refuses 0, 1.5 and an empty quantity
+export function hasWrongQuantity(cart: CartItem[]): boolean {
+    return cart.some((c) => !Number.isInteger(c.quantity) || c.quantity < 1)
 }
 
 export function saveCart(cart: CartItem[]) {
