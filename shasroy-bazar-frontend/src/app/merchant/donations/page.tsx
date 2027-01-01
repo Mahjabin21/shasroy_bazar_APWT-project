@@ -39,6 +39,7 @@ export default function MerchantDonationsPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -92,6 +93,7 @@ export default function MerchantDonationsPage() {
     const sendData = async () => {
         setSuccess("")
         setError("")
+        setSending(true)
 
         try {
             await axios.post(API_URL + "/donations/merchant-donate", formData, authHeader())
@@ -101,6 +103,9 @@ export default function MerchantDonationsPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -144,7 +149,8 @@ export default function MerchantDonationsPage() {
                 <form className="card p-6" onSubmit={(e) => {
                     e.preventDefault()
 
-                    if (Validate()) {
+                    // a second click while sending would create a second donation
+                    if (!sending && Validate()) {
                         sendData()
                     }
 
@@ -178,7 +184,7 @@ export default function MerchantDonationsPage() {
                     <input className="input w-full" type="number" min="1" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: Number(e.target.value) })}></input>
                     <span className="error-text">{errorData.quantity}</span>
 
-                    <input className="btn btn-primary w-full mt-5" type="submit" value="Send donation request"></input>
+                    <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Send donation request"}></input>
                 </form>
             </div>
         </div>
