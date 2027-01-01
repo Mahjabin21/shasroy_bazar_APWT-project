@@ -147,7 +147,7 @@ export default function AdminAdvertisementsPage() {
                                 <div>
                                     <p className="text-xs font-semibold text-gold-text">SPONSORED</p>
                                     <p className="text-lg font-bold">{selected.campaign_name}</p>
-                                    <p className="text-[13px] text-muted mb-2">{selected.organization?.org_name}</p>
+                                    <p className="text-sm text-muted mb-2">{selected.organization?.org_name}</p>
                                     <a href={selected.content_url} target="_blank" className="inline-block rounded-lg bg-primary text-white text-xs font-semibold px-3.5 py-2">View banner</a>
                                 </div>
                                 <span className="size-20 rounded-full bg-gold-tint text-gold-text text-xl font-bold uppercase flex items-center justify-center">{selected.campaign_name.substring(0, 2)}</span>
@@ -178,7 +178,7 @@ export default function AdminAdvertisementsPage() {
                                         {(history.rows.length == 0) ? (<p className="text-muted">Not reviewed yet.</p>) : (<></>)}
                                         {
                                             history.rows.map((h) => (
-                                                <p key={h.review_id} className="text-[13px] border-b border-line last:border-0 py-2">
+                                                <p key={h.review_id} className="text-sm border-b border-line last:border-0 py-2">
                                                     {new Date(h.reviewed_at).toLocaleString()}: {h.previous_status} → <b>{h.new_status}</b> by {h.reviewedByAdmin?.fullName ?? "admin"} ({h.reason})
                                                 </p>
                                             ))

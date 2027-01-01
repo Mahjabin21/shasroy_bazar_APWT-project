@@ -204,7 +204,7 @@ export default function ComplaintsPage() {
                     {
                         (complaints.length == 0) ? (<p className="text-muted">No complaints yet.</p>) : (
                             complaints.map((c) => (
-                                <button key={c.complaintId} className="w-full text-left card p-4 mb-3 hover:border-primary" onClick={() => openComplaint(c.complaintId)}>
+                                <button key={c.complaintId} data-item={c.complaintId} data-item-open={c.complaintId} className="w-full text-left card p-4 mb-3 hover:border-primary" onClick={() => openComplaint(c.complaintId)}>
                                     <div className="flex justify-between items-center">
                                         <p className="font-bold">#{c.complaintId} {c.subject}</p>
                                         <StatusBadge status={c.status} />

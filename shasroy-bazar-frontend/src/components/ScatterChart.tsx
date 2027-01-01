@@ -40,9 +40,9 @@ export default function ScatterChart({ title, text, xName, yName, urgentName, no
     return (
         <section className="card p-6">
             <h3 className="card-title">{title}</h3>
-            <p className="text-[13px] text-muted mb-3">{(dots.length == 0) ? "No data yet." : text}</p>
+            <p className="text-sm text-muted mb-3">{(dots.length == 0) ? "No data yet." : text}</p>
 
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] mb-5">
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm mb-5">
                 <span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: urgentColor }}></span>{urgentName}</span>
                 <span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: normalColor }}></span>{normalName}</span>
             </div>

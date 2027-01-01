@@ -162,7 +162,7 @@ export default function InventoryPage() {
                                     <ProductImage name={selected.productName} category={selected.category} url={selected.productPhotoUrl} />
                                     <div>
                                         <p className="font-semibold">{selected.productName}</p>
-                                        <p className={(stock < LOW_STOCK) ? "text-[13px] font-semibold text-danger" : "text-[13px] text-muted"}>{stock} {selected.unit} left</p>
+                                        <p className={(stock < LOW_STOCK) ? "text-sm font-semibold text-danger" : "text-sm text-muted"}>{stock} {selected.unit} left</p>
                                     </div>
                                 </div>
 

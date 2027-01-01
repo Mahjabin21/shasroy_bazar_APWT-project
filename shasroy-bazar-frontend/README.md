@@ -97,11 +97,21 @@ The charts are our own components, drawn with plain SVG and Tailwind (no chart p
 
 `src/lib/chartData.ts` prepares the numbers and `src/lib/chartColors.ts` gives every status its colour.
 
-## 8. Screen size
+## 8. Screen and text size
 
-Laptop and PC pages are designed for a 1920 x 1080 screen. A small script in `src/app/layout.tsx`
-scales the whole page to the screen width (for example 80% on a 1536 px screen), so every desktop
-shows the same layout. Below 1280 px (tablets and phones) the normal responsive layout is used.
+The pages use their own layout for every width, from 360 px phones to big screens. On screens wider
+than 1920 px, a small script in `src/app/layout.tsx` scales the whole page up. It never scales a page
+down, because that makes the text too small to read.
+
+Text sizes are set once, in `@theme` of `src/app/globals.css`. Use only these classes, never
+`text-[13px]`:
+
+| Class | Size | For |
+|---|---|---|
+| `text-xs` | 14px | Notes, table headings, badges |
+| `text-sm` | 15px | Labels, tables, buttons |
+| `text-base` | 16px | Normal text and inputs |
+| `text-lg` and bigger | 18px and more | Headings |
 
 ## 9. Light and dark theme
 
@@ -141,6 +151,7 @@ Use these on every page, so all pages work and look the same. Working examples: 
 | `Modal` | Show details in a window |
 | `ListState` | Loading, error with "Try again", and empty message under a table or cards |
 | `SubmitButton` | Main button of a form; it is off while sending |
+| `ShowItem` | Already on every page. Keep `data-item` and `data-item-open` on the rows, so a notification can open its own item. New notification type: add its page in `lib/notificationLinks.ts` |
 
 ```tsx
 const { data, loading, error, reload } = useFetch<Zone[]>("/service-zones")

@@ -449,7 +449,7 @@ export class AdvertisementsService {
         recipientUserId,
         `ADVERTISEMENT_${String(status).toUpperCase()}`,
         'Advertisement status update',
-        `Your advertisement "${reviewedAd?.campaign_name}" is now ${status}. ${reason.trim()}`,
+        `Your advertisement #${id} "${reviewedAd?.campaign_name}" is now ${status}. ${reason.trim()}`,
       );
     }
 
