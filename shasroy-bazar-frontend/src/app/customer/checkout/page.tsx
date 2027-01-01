@@ -35,6 +35,7 @@ export default function CheckoutPage() {
 
     useEffect(() => {
         async function loadData() {
+             setPlaced(false)
             // the cart lives in this browser
             setCart(getCart())
 
