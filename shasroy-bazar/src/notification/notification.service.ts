@@ -41,8 +41,9 @@ export class NotificationService {
     type: string,
     title: string,
     message: string,
+    listingId?: number,
   ) {
-    return this.createNotification({ merchantId, type, title, message });
+    return this.createNotification({ merchantId, type, title, message, listingId });
   }
 
   async notifyAdmins(type: string, title: string, message: string) {
@@ -82,6 +83,7 @@ export class NotificationService {
       merchantId: dto.merchantId ?? null,
       adminId: dto.adminId ?? null,
       relatedOrderId: dto.relatedOrderId ?? null,
+      listingId: dto.listingId ?? null,
       isRead: false,
     });
 

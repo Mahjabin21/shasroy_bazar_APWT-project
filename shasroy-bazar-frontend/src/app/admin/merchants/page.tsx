@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import axios from "axios"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import { Merchant, MerchantDocument, Zone } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
@@ -48,6 +49,9 @@ const decisions: Record<string, Decision> = {
 
 
 export default function AdminMerchantsPage() {
+
+    // the store that a notification asks for; it can be in another tab or on another page
+    const itemId = Number(useSearchParams().get("item"))
 
     const showToast = useToast()
     const { sending, error, send, clearError } = useSend()
@@ -124,6 +128,12 @@ export default function AdminMerchantsPage() {
             <Message error={(decision || zoneToRemove) ? "" : error || zones.error} />
 
             {
+                (merchants.some((m) => m.merchantId == itemId)) ? (
+                    <button hidden data-item-open={itemId} onClick={() => { setSelectedId(itemId); setZoneToAdd(0); clearError() }}>Open store</button>
+                ) : (<></>)
+            }
+
+            {
                 (selected && decision) ? (
                     <ConfirmModal title={decision.title + " " + selected.businessName + "?"} text={decision.text}
                         confirmText={decision.confirmText} askReason sending={sending} error={error}
@@ -150,7 +160,7 @@ export default function AdminMerchantsPage() {
                         <tbody>
                             {
                                 shown.map((m) => (
-                                    <tr key={m.merchantId} className={(m.merchantId == selectedId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => { setPickedTab(tab); setSelectedId(m.merchantId); setZoneToAdd(0); clearError() }}>
+                                    <tr key={m.merchantId} data-item={m.merchantId} className={(m.merchantId == selectedId) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => { setPickedTab(tab); setSelectedId(m.merchantId); setZoneToAdd(0); clearError() }}>
                                         <td><button className="font-semibold text-left py-2 cursor-pointer">{m.businessName}</button></td>
                                         <td className="text-muted">{m.contactPerson}</td>
                                         <td className="text-muted">{m.contactPhone}</td>

@@ -54,6 +54,10 @@ export class Notification {
   })
   product: Product | null;
 
+  // The id of that product, so the page can open it
+  @Column({ name: 'listing_id', type: 'integer', nullable: true })
+  listingId: number | null;
+
   @Column({ type: 'varchar', length: 150, nullable: true })
   title: string | null;
 }

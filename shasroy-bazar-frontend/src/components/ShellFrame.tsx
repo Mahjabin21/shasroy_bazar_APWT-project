@@ -29,7 +29,7 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
     let [unread, setUnread] = useState<number>(0)
     let [zoneName, setZoneName] = useState<string>("")
 
-    // refreshed on every page change, so the badge and the zone stay correct
+    // refreshed on every page change, and when a notification is read
     useEffect(() => {
         async function loadData() {
             try {
@@ -50,6 +50,9 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
         }
 
         loadData()
+
+        window.addEventListener("notifications-updated", loadData)
+        return () => window.removeEventListener("notifications-updated", loadData)
     }, [role, pathname])
 
     // the Escape key closes the menu

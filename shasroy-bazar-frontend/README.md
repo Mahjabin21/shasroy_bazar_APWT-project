@@ -141,6 +141,7 @@ Use these on every page, so all pages work and look the same. Working examples: 
 | `Modal` | Show details in a window |
 | `ListState` | Loading, error with "Try again", and empty message under a table or cards |
 | `SubmitButton` | Main button of a form; it is off while sending |
+| `ShowItem` | Already on every page. Keep `data-item` and `data-item-open` on the rows, so a notification can open its own item. New notification type: add its page in `lib/notificationLinks.ts` |
 
 ```tsx
 const { data, loading, error, reload } = useFetch<Zone[]>("/service-zones")

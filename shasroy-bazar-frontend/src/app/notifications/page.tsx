@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { getRole } from "@/lib/auth"
+import { notificationLink } from "@/lib/notificationLinks"
 import { AppNotification } from "@/lib/types"
 import Message from "@/components/Message"
 import Tabs from "@/components/Tabs"
@@ -50,9 +53,13 @@ export default function NotificationsPage() {
     }, [onlyUnread, reload])
 
     async function markRead(id: number) {
+        // shown as read at once, also when the person comes back to this page
+        setNotifications((old) => old.map((n) => (n.notificationId == id) ? { ...n, isRead: true } : n))
+
         try {
             await axios.patch(API_URL + "/notification/" + id + "/read", {}, authHeader())
-            setReload(reload + 1)
+            window.dispatchEvent(new Event("notifications-updated"))
+            setReload((old) => old + 1)
         }
         catch (err) {
             setError(getErrorMessage(err))
@@ -62,7 +69,8 @@ export default function NotificationsPage() {
     async function markAllRead() {
         try {
             await axios.patch(API_URL + "/notification/read-all", {}, authHeader())
-            setReload(reload + 1)
+            window.dispatchEvent(new Event("notifications-updated"))
+            setReload((old) => old + 1)
         }
         catch (err) {
             setError(getErrorMessage(err))
@@ -89,14 +97,19 @@ export default function NotificationsPage() {
                         <p className="text-muted p-6">No notifications.</p>
                     ) : (
                         notifications.map((n) => (
-                            <div key={n.notificationId} className={(n.isRead) ? "flex items-start gap-4 px-6 py-4 border-b border-line last:border-0" : "flex items-start gap-4 px-6 py-4 border-b border-line last:border-0 bg-mint-soft"}>
+                            <div key={n.notificationId} className={(n.isRead) ? "relative flex items-start gap-4 px-6 py-4 border-b border-line last:border-0 hover:bg-mint-soft" : "relative flex items-start gap-4 px-6 py-4 border-b border-line last:border-0 bg-mint-soft hover:bg-mint"}>
                                 <span className={(n.isRead) ? "size-11 shrink-0 rounded-[10px] bg-mint-soft text-primary flex items-center justify-center" : "size-11 shrink-0 rounded-[10px] bg-surface text-primary flex items-center justify-center"}>
                                     <Icon name={iconFor(n.type)} />
                                 </span>
                                 <div className="flex-1 min-w-0">
-                                    <p className="font-semibold">{n.title ?? n.type}</p>
+                                    {/* the after: part stretches the link over the whole row */}
+                                    <p><Link href={notificationLink(n, getRole())} className="font-semibold after:absolute after:inset-0" onClick={() => {
+                                        if (n.isRead == false) {
+                                            markRead(n.notificationId)
+                                        }
+                                    }}>{n.title ?? n.type}</Link></p>
                                     <p className="text-muted">{n.message}</p>
-                                    {(n.isRead == false) ? (<button className="link text-[13px] mt-1" onClick={() => markRead(n.notificationId)}>Mark as read</button>) : (<></>)}
+                                    {(n.isRead == false) ? (<button className="link relative text-[13px] mt-1" onClick={() => markRead(n.notificationId)}>Mark as read</button>) : (<></>)}
                                 </div>
                                 <span className="text-xs text-muted whitespace-nowrap pt-1">{new Date(n.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
                                 {(n.isRead == false) ? (<span className="size-2.5 shrink-0 rounded-full bg-gold mt-1.5"></span>) : (<></>)}
