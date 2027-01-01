@@ -9,7 +9,7 @@ import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
 
 export type StockForm = {
-    quantity: number,
+    quantity: string,
     reason: string,
     note: string,
 }
@@ -34,7 +34,7 @@ export default function InventoryPage() {
     let [reload, setReload] = useState<number>(0)
 
     let [adding, setAdding] = useState<boolean>(true)
-    let [stockForm, setStockForm] = useState<StockForm>({ quantity: 0, reason: "RESTOCK", note: "" })
+    let [stockForm, setStockForm] = useState<StockForm>({ quantity: "", reason: "RESTOCK", note: "" })
     let [stockError, setStockError] = useState<string>("")
 
     let [success, setSuccess] = useState<string>("")
@@ -68,13 +68,14 @@ export default function InventoryPage() {
     const selected = products.find((p) => p.listingId == selectedId)
     const stock = Number(selected?.quantityAvailable ?? 0)
     // rounded, because 0.1 + 0.2 is 0.30000000000000004 in JavaScript
-    const newStock = Math.round(((adding) ? stock + stockForm.quantity : stock - stockForm.quantity) * 100) / 100
+    const quantity = Number(stockForm.quantity)
+    const newStock = Math.round(((adding) ? stock + quantity : stock - quantity) * 100) / 100
 
     async function saveStock() {
         setSuccess("")
         setError("")
 
-        if (stockForm.quantity <= 0) {
+        if (!(quantity > 0)) {
             setStockError("Quantity must be more than 0")
             return
         }
@@ -85,7 +86,7 @@ export default function InventoryPage() {
         setStockError("")
 
         const body: Record<string, string | number> = {
-            quantity: (adding) ? stockForm.quantity : -stockForm.quantity,
+            quantity: (adding) ? quantity : -quantity,
             reason: stockForm.reason,
         }
         if (stockForm.note.trim()) body.note = stockForm.note.trim()
@@ -94,7 +95,7 @@ export default function InventoryPage() {
         try {
             const res = await axios.post<{ quantityAvailable: number }>(API_URL + "/inventory/" + selectedId + "/adjust", body, authHeader())
             setSuccess("Stock updated. New quantity: " + res.data.quantityAvailable)
-            setStockForm({ quantity: 0, reason: (adding) ? "RESTOCK" : "DAMAGED", note: "" })
+            setStockForm({ quantity: "", reason: (adding) ? "RESTOCK" : "DAMAGED", note: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -171,7 +172,7 @@ export default function InventoryPage() {
                                 </div>
 
                                 <label className="label">Quantity</label>
-                                <input className="input w-full" type="number" min="0" step="0.01" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: Number(e.target.value) })}></input>
+                                <input className="input w-full" type="number" min="0" step="0.01" placeholder="e.g. 10" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}></input>
                                 <span className="error-text">{stockError}</span>
 
                                 <label className="label mt-4">Reason</label>

@@ -124,7 +124,7 @@ export default function AdminPricingPage() {
 
                         <div className="flex gap-2 mb-2">
                             <input className="input flex-1 min-w-0" type="text" placeholder="Category (empty = all)" value={ruleForm.category} onChange={(e) => setRuleForm({ ...ruleForm, category: e.target.value })}></input>
-                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: Number(e.target.value) })}></input>
+                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent || ""} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: Number(e.target.value) })}></input>
                             <span className="self-center">%</span>
                         </div>
                         <button className="btn btn-primary" disabled={sending} onClick={addRule}>Save rule</button>

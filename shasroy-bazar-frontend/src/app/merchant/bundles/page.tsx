@@ -149,7 +149,7 @@ export default function MerchantBundlesPage() {
                                                 ))
                                             }
                                         </select>
-                                        <input className="input w-18" type="number" min="1" step="1" aria-label="Quantity" value={itemForms[b.bundleId]?.quantity ?? 1} onChange={(e) => {
+                                        <input className="input w-18" type="number" min="1" step="1" aria-label="Quantity" value={(itemForms[b.bundleId]?.quantity ?? 1) || ""} onChange={(e) => {
                                             setItemForm(b.bundleId, { listingId: itemForms[b.bundleId]?.listingId ?? 0, quantity: Number(e.target.value) })
                                         }}></input>
                                         <button className="btn btn-mint" disabled={sending} onClick={() => addItem(b.bundleId)}>Add</button>

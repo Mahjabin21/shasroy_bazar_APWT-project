@@ -89,7 +89,7 @@ export default function AdminExpiryPage() {
 
             <div className="flex flex-wrap items-center gap-3 card p-4 mb-6">
                 <span className="font-semibold">Remove products with</span>
-                <input className="input w-24" type="number" min="1" max="365" value={threshold} onChange={(e) => setThreshold(Number(e.target.value))}></input>
+                <input className="input w-24" type="number" min="1" max="365" value={threshold || ""} onChange={(e) => setThreshold(Number(e.target.value))}></input>
                 <span className="font-semibold">days or less before expiry</span>
                 <button className="btn btn-primary" disabled={sending} onClick={saveThreshold}>Save</button>
                 <button className="btn btn-mint ml-auto" disabled={sending} onClick={runCheck}>Run expiry check now</button>
