@@ -102,6 +102,8 @@ Commit the new migration file in the same Pull Request as the entity. `npm run m
 
 ### Settings for a hosted server
 
+All steps for Neon, Render and Vercel are in `HOSTING.md` (repository root).
+
 Nothing to set on your own laptop. On a server, set these too:
 
 | Setting | Where | Value |
@@ -109,6 +111,9 @@ Nothing to set on your own laptop. On a server, set these too:
 | `FRONTEND_URL` | Backend | Live address of the website. Only this address may call the API (CORS) |
 | `BACKEND_URL` | Backend | Live address of the API |
 | `DB_SSL` | Backend | `true`. The certificate of the database is checked |
+| `TRUST_PROXY` | Backend | How many proxies of the host are in front of the API. Without it, all visitors share one limit |
+| `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | Backend | Makes the first admin when there is none. Delete the password after the first start |
+| `TZ` | Backend | `Asia/Dhaka`, together with the same time zone in the database (see `HOSTING.md`) |
 | `NEXT_PUBLIC_API_URL` | Frontend | Live address of the API. Set it before `npm run build`, because the build saves it into the pages |
 
 `npm run db:create`, `db:reset` and `db:seed` refuse to run when `DB_SSL` is `true`: they are only for a local database.

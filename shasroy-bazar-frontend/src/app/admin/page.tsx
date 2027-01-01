@@ -78,7 +78,7 @@ export default async function AdminDashboard() {
     // the three kinds of verification in one table
     const requests: Request[] = [
         ...merchants.map((m) => ({ key: "m" + m.merchantId, type: "Merchant", name: m.businessName, contact: m.contactPhone, href: "/admin/merchants" })),
-        ...ekyc.map((e) => ({ key: "u" + e.ekycId, type: "User", name: "#" + e.userId + " · " + e.fullName, contact: "Submitted " + new Date(e.submittedAt).toLocaleDateString("en-GB"), href: "/admin/ekyc" })),
+        ...ekyc.map((e) => ({ key: "u" + e.ekycId, type: "User", name: "#" + e.userId + " · " + e.fullName, contact: "Submitted " + new Date(e.submittedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" }), href: "/admin/ekyc" })),
         ...pendingOrgs.map((o) => ({ key: "o" + o.org_id, type: "Organisation", name: o.org_name, contact: o.contact_phone, href: "/admin/organizations" })),
     ]
 
