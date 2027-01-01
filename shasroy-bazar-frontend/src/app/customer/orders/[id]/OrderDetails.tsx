@@ -3,23 +3,27 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
-import { useParams, useSearchParams } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Order, Payment, PickupInfo } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import OrderSteps from "@/components/OrderSteps"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import Message from "@/components/Message"
+import SuccessModal from "@/components/SuccessModal"
 import Icon from "@/components/Icon"
 
 
 export default function OrderDetails() {
 
+    const router = useRouter()
     const params = useParams<{ id: string }>()
     const orderId = params.id
 
-    // the payment page sends the customer here with ?paid=1
-    const justPaid = (useSearchParams().get("paid") == "1")
+    // the payment page sends the customer here with ?paid=1.
+    // Closing the pop-up makes it ?paid=seen: the thank-you text stays, the pop-up does not come back
+    const paid = useSearchParams().get("paid")
+    const justPaid = (paid == "1" || paid == "seen")
 
     let [order, setOrder] = useState<Order | null>(null)
     let [pickup, setPickup] = useState<PickupInfo | null>(null)
@@ -51,6 +55,10 @@ export default function OrderDetails() {
         loadData()
     }, [orderId])
 
+    function closePopup() {
+        window.history.replaceState(null, "", "/customer/orders/" + orderId + "?paid=seen")
+    }
+
     async function requestRefund() {
         setSuccess("")
         setError("")
@@ -77,6 +85,20 @@ export default function OrderDetails() {
 
     return (
         <div>
+            {
+                (paid == "1" && order?.order_status == "Confirmed") ? (
+                    <SuccessModal title="Payment successful!" text="Your order is confirmed. Show the pickup code at the store." onClose={closePopup}
+                        rows={[
+                            { label: "Order number", value: "#" + order.order_id },
+                            { label: "Amount paid", value: "৳" + order.total_amount },
+                            ...((pickup?.pickup_code) ? [{ label: "Pickup code", value: pickup.pickup_code }] : []),
+                        ]}>
+                        <button className="btn btn-primary w-full" onClick={closePopup}>View order</button>
+                        <button className="btn btn-outline w-full" onClick={() => { closePopup(); router.push("/customer/products") }}>Continue shopping</button>
+                    </SuccessModal>
+                ) : (<></>)
+            }
+
             {
                 (justPaid && order?.order_status == "Confirmed") ? (
                     <>
