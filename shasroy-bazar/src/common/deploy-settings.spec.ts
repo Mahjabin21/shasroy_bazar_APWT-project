@@ -1,4 +1,4 @@
-import { databaseSsl, frontendUrl } from './deploy-settings.js';
+import { databaseSsl, frontendUrl, trustedProxies } from './deploy-settings.js';
 
 describe('deploy settings', () => {
   afterEach(() => {
@@ -37,6 +37,18 @@ describe('deploy settings', () => {
       expect(() => databaseSsl()).toThrow(
         'DB_SSL in .env must be true or false',
       );
+    });
+  });
+
+  describe('trustedProxies', () => {
+    it.each([[undefined, 0], ['', 0], ['0', 0], ['3', 3]])('reads %s as %s', (value, expected) => {
+      vi.stubEnv('TRUST_PROXY', value);
+      expect(trustedProxies()).toBe(expected);
+    });
+
+    it.each(['true', '-1', '1.5', 'all', '10'])('refuses %s', (value) => {
+      vi.stubEnv('TRUST_PROXY', value);
+      expect(() => trustedProxies()).toThrow('TRUST_PROXY in .env must be a number from 0 to 9');
     });
   });
 });
