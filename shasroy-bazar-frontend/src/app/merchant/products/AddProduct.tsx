@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import ExpiryPhoto from "@/components/ExpiryPhoto"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
@@ -65,6 +66,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [created, setCreated] = useState<Product | null>(null)
     let [error, setError] = useState<string>("")
+    const [uploading, setUploading] = useState(false)
     let [sending, setSending] = useState<boolean>(false)
 
     const Validate = () => {
@@ -100,7 +102,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
         }
 
         if (!isUrl(formData.expiryPhotoUrl)) {
-            errorObj.expiryPhotoUrl = "A photo link of the printed expiry date is required"
+            errorObj.expiryPhotoUrl = "Upload a photo of the printed expiry date"
         }
 
         if (formData.merchantOriginalPrice <= 0) {
@@ -162,7 +164,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
         <form className="card p-6" onSubmit={(e) => {
             e.preventDefault()
 
-            if (Validate()) {
+            if (!uploading && !sending && Validate()) {
                 sendData()
             }
 
@@ -231,9 +233,9 @@ export default function AddProduct({ onCreated }: AddProductProps) {
                 </div>
 
                 <div className="col-span-2">
-                    <label className="label">Expiry date photo link</label>
-                    <input className="input w-full" type="text" placeholder="https://..." value={formData.expiryPhotoUrl} onChange={(e) => setFormData({ ...formData, expiryPhotoUrl: e.target.value })}></input>
-                    <span className="error-text">{errorData.expiryPhotoUrl}</span>
+                    <ExpiryPhoto value={formData.expiryPhotoUrl} disabled={sending || uploading} busy={setUploading}
+                        onPhoto={url => setFormData(old => ({ ...old, expiryPhotoUrl: url }))} />
+                    <span className="error-text">{!formData.expiryPhotoUrl && errorData.expiryPhotoUrl}</span>
                 </div>
 
                 <div className="col-span-2">
@@ -248,7 +250,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
                 </div>
             </div>
 
-            <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Publish product"}></input>
+            <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending || uploading} value={(sending) ? "Sending..." : "Publish product"}></input>
         </form>
     )
 }
