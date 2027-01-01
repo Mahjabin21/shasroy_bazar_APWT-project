@@ -11,13 +11,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBody, ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { OrdersService } from './orders.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
 import { ConfirmPickupDto } from './dto/confirm-pickup.dto.js';
+import { hidePickupCodes } from './order-helpers.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
+import { PickupCodeGuard } from './pickup-code.guard.js';
 
 @ApiTags('Orders')
 @ApiBearerAuth('JWT-auth')
@@ -50,8 +53,8 @@ export class OrdersController {
   @Get()
   @Roles('admin')
   @ApiOperation({ summary: 'List all orders (admin)' })
-  getAllOrders() {
-    return this.ordersService.getAllOrders();
+  async getAllOrders() {
+    return hidePickupCodes(await this.ordersService.getAllOrders());
   }
 
   @Get('my')
@@ -64,8 +67,8 @@ export class OrdersController {
   @Get('user/:userId')
   @Roles('admin')
   @ApiOperation({ summary: 'List orders of one user (admin)' })
-  getOrdersByUser(@Param('userId', ParseIntPipe) userId: number) {
-    return this.ordersService.getOrdersByUser(userId);
+  async getOrdersByUser(@Param('userId', ParseIntPipe) userId: number) {
+    return hidePickupCodes(await this.ordersService.getOrdersByUser(userId));
   }
 
   @ApiBody({
@@ -110,9 +113,11 @@ export class OrdersController {
     return this.ordersService.getPickupInfo(id, req.user.userId);
   }
 
-
+  // FR-44: 5 tries for one order in 10 minutes, so the code cannot be guessed
   @Post(':id/confirm-pickup')
   @Roles('merchant')
+  @UseGuards(PickupCodeGuard)
+  @Throttle({ default: { ttl: 10 * 60 * 1000, limit: 5 } })
   @ApiOperation({
     summary: 'Confirm customer collection using the pickup code (merchant)',
   })
@@ -127,7 +132,8 @@ export class OrdersController {
   @Get(':id')
   @Roles('user', 'admin')
   @ApiOperation({ summary: 'Get one order (owner or admin)' })
-  getOrderById(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.ordersService.getOrderById(id, req.user);
+  async getOrderById(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    const order = await this.ordersService.getOrderById(id, req.user);
+    return req.user.role === 'admin' ? hidePickupCodes([order])[0] : order;
   }
 }

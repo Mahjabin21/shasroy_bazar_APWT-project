@@ -131,6 +131,14 @@ export async function releaseExpiredReservation(
   );
 }
 
+// FR-44: only the customer may see the pickup code, not an administrator.
+export function hidePickupCodes(orders: OrderEntity[]): OrderEntity[] {
+  for (const order of orders) {
+    order.pickup_code = null;
+  }
+  return orders;
+}
+
 // Fill in the product or bundle name of every order item, so that the
 // order screens can show names instead of ids.
 export async function addItemNames(

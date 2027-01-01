@@ -353,10 +353,19 @@ async function main() {
   await T('FR-25', 'Merchant cannot send systemPrice -> 400', 'POST', '/products', { token: M1T, body: prod('Cheat', { systemPrice: 1 }) }, 400);
   await api('POST', '/products', { token: M1T, body: prod('Bagel', { quantityAvailable: 10, merchantOriginalPrice: 100 }) });
   const P2 = (await one(`SELECT listing_id id FROM product_listing WHERE product_name='Bagel'`))?.id;
-  await D('FR-24', 'No market reference for Bagel: merchant price 100 used as reference, 75% rule -> 25.00', async () => {
+  await D('FR-23', 'No market price for Bagel: the listing is on hold without a price', async () => {
+    const r = await one(`SELECT system_price FROM product_listing WHERE listing_id=$1`, [P2]);
+    return ok(r && r.system_price === null, `system_price=${r?.system_price}`);
+  });
+  await T('FR-23', 'Admin cannot approve a listing on hold -> 409', 'PATCH', `/administrator/products/${P2}/approve`, { token: A }, 409);
+  await T('FR-23', 'Admin adds a market price of 100 for Bagel', 'POST', '/pricing/market-prices', { token: A, body: { category: 'Bakery', productName: 'Bagel', unit: 'pcs', marketPrice: 100, sourceName: 'Shop visit' } }, 201);
+  await D('FR-24', 'Bagel leaves the hold: 100 with the 75% rule -> 25.00', async () => {
     const r = await one(`SELECT system_price FROM product_listing WHERE listing_id=$1`, [P2]);
     return ok(Number(r?.system_price) === 25, `system_price=${r?.system_price}`);
   });
+  // market prices for the listings below, which are not about pricing
+  await T('FR-23', 'Admin imports a price list, the middle price is used', 'POST', '/pricing/market-prices/import', { token: A, body: { sourceName: 'TCB daily report', priceDate: day(0), csv: 'category,productName,unit,lowestPrice,highestPrice\nBakery,Donut,pcs,190,210\nBakery,Muffin,pcs,190,210\nGrocery,Rice 5kg,bag,380,420' } }, 201,
+    async () => ok(Number((await one(`SELECT market_price m FROM market_price_reference WHERE product_name='Rice 5kg' AND is_active`))?.m) === 400, 'market_price=400'));
   await T('FR-09', 'Listing with explicit zoneIds', 'POST', '/products', { token: M1T, body: prod('Donut', { zoneIds: [Z1] }) }, 201,
     async () => ok(await one(`SELECT 1 FROM listing_zone lz JOIN product_listing p ON p.listing_id=lz.listing_id WHERE p.product_name='Donut' AND lz.zone_id=$1`, [Z1]), 'listing_zone row'));
   await api('POST', '/products', { token: M2T, body: prod('Rice 5kg', { category: 'Grocery', unit: 'bag', merchantOriginalPrice: 400 }) });

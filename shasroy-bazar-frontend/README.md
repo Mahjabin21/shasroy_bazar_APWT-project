@@ -125,13 +125,14 @@ In Figma but not built, because the backend has no route for them: merchant Payo
 
 ## 11. Shared parts
 
-Use these on every page, so all pages work and look the same. Working examples: `src/app/admin/users/page.tsx` and
-`src/app/admin/zones/page.tsx`.
+Use these on every page, so all pages work and look the same. Working examples: `src/app/admin/users/page.tsx`,
+`src/app/admin/zones/page.tsx` and, for a page with two forms, `src/app/merchant/profile/page.tsx`.
 
 | Part | Use it for |
 | --- | --- |
 | `hooks/useFetch` | Load data when the page opens: gives `data`, `loading`, `error`, `reload` and stops old requests |
 | `hooks/useSend` | Send a form or a button action once, even on a double-click: gives `send`, `sending`, `error` |
+| `hooks/useCountdown` | Seconds until something is allowed again, for example "Send a new code in 60 s" |
 | `hooks/useDebounce` | Wait until the person stops typing before searching |
 | `hooks/usePages` + `Pagination` | Split a long list into pages. If the backend already sends pages, use only `Pagination` |
 | `Toast` (`useToast`) | Short success message after an action |
