@@ -15,7 +15,7 @@ import { PaymentEntity } from './entities/payment.entity.js';
 import { OrderEntity } from '../orders/entities/order.entity.js';
 import { Notification } from '../notification/entities/notification.entity.js';
 import { User } from '../users/entities/user.entity.js';
-import { getOrderMerchantId } from '../orders/order-helpers.js';
+import { getOrderMerchantId, isOrderStoreOpen } from '../orders/order-helpers.js';
 
 export type GatewayResult = 'paid' | 'failed' | 'cancelled' | 'refund' | 'review' | 'unknown';
 
@@ -62,6 +62,12 @@ export class SslcommerzService {
     }
     if (order.reservation_expires_at && new Date(order.reservation_expires_at) < new Date()) {
       throw new ConflictException('The reservation for this order has expired. Please order again.');
+    }
+    // FR-13: no payment for a store that is closed by an administrator
+    if (!(await isOrderStoreOpen(this.dataSource.manager, orderId))) {
+      throw new ConflictException(
+        'This store is closed at the moment, so the order cannot be paid. You were not charged.',
+      );
     }
 
     const customer = await this.dataSource.getRepository(User).findOneByOrFail({ userId });
@@ -234,6 +240,15 @@ export class SslcommerzService {
       await manager.save(current);
       await this.notifyCustomer(manager, order, 'PAYMENT_NEEDS_REFUND', 'Payment needs a refund',
         `Your payment of ${current.amount} BDT for order #${order.order_id} arrived when the order was ${order.order_status}. Please open a complaint to get it refunded.`);
+      return 'refund';
+    }
+
+    // Paid, but the store was closed while the customer was on the payment page
+    if (!(await isOrderStoreOpen(manager, order.order_id))) {
+      current.payment_status = 'Needs Refund';
+      await manager.save(current);
+      await this.notifyCustomer(manager, order, 'PAYMENT_NEEDS_REFUND', 'Payment needs a refund',
+        `Your payment of ${current.amount} BDT for order #${order.order_id} arrived after the store was closed. Please open a complaint to get it refunded.`);
       return 'refund';
     }
 

@@ -100,6 +100,17 @@ Each one has a test in `test/pin-reset.e2e-spec.ts`.
 | Fill a person's inbox | 60 seconds between codes, 3 an hour for one number, a limit for each IP address |
 | Read codes from the database | Only a hash made with the server's secret is stored |
 
+## Payments: attacks we tried
+
+Each one has a test in `test/payments.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Pay for an old order after the store is suspended or its owner is blocked (nobody could hand it over) | The store is checked before every payment. Money that is already on its way is saved as "Needs Refund" |
+| Send the same payment request 5 times at once | The order row is locked first, so there is one payment, and every request gets the same answer |
+| Send 5 different payments for one order at once | The same lock: one is accepted, the others are refused |
+| Pay someone else's order, or reuse the reference of their payment | The order is found only together with the customer from the login token |
+
 ## Known risks
 
 PINs from before the 6-digit rule still work until the person changes them.
