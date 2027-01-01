@@ -110,8 +110,9 @@ export default function MerchantProductsPage() {
                                                     <span className="block text-xs text-muted">per {p.unit}</span>
                                                 </span>
                                             </span>
-                                            {(p.reviewReason) ? (<span className="block text-xs text-danger mt-1">Note: {p.reviewReason}</span>) : (<></>)}
-                                            {(p.systemPrice == null && p.listingStatus != "REMOVED") ? (<span className="block text-xs text-gold-text mt-1">Waiting for a market price</span>) : (<></>)}
+                                            {(p.reviewReason && !(p.moderationStatus == "APPROVED" && p.listingStatus == "ACTIVE")) ? (<span className="block text-xs text-danger mt-1">Note: {p.reviewReason}</span>) : (<></>)}
+
+{(p.systemPrice == null && p.listingStatus != "REMOVED") ? (<span className="block text-xs text-gold-text mt-1">Waiting for a market price</span>) : (<></>)}
                                         </td>
                                         <td className="text-muted">{p.category}</td>
                                         <td className="font-semibold whitespace-nowrap">Tk {p.merchantOriginalPrice}</td>
