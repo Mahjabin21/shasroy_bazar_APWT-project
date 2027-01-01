@@ -46,6 +46,7 @@ export default function EditProduct() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
@@ -79,12 +80,14 @@ export default function EditProduct() {
             return
         }
 
-        const body: Record<string, string> = {
+        // an empty product photo link takes the photo away
+        const body: Record<string, string | null> = {
             description: editForm.description.trim(),
             expiryDate: editForm.expiryDate,
-            expiryPhotoUrl: editForm.expiryPhotoUrl,
+            expiryPhotoUrl: editForm.expiryPhotoUrl.trim(),
+            productPhotoUrl: editForm.productPhotoUrl.trim() || null,
         }
-        if (editForm.productPhotoUrl) body.productPhotoUrl = editForm.productPhotoUrl
+        setSending(true)
 
         try {
             await axios.patch(API_URL + "/products/" + listingId, body, authHeader())
@@ -93,6 +96,9 @@ export default function EditProduct() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -112,6 +118,7 @@ export default function EditProduct() {
 
         const body: Record<string, string | number> = { quantity: stockForm.quantity, reason: stockForm.reason }
         if (stockForm.note.trim()) body.note = stockForm.note.trim()
+        setSending(true)
 
         try {
             const res = await axios.post<{ quantityAvailable: number }>(API_URL + "/inventory/" + listingId + "/adjust", body, authHeader())
@@ -121,6 +128,9 @@ export default function EditProduct() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -132,7 +142,7 @@ export default function EditProduct() {
             <Message success={success} error={error} />
 
             {
-                (product == null) ? (<p className="mt-4">Loading...</p>) : (
+                (product == null) ? ((error) ? (<></>) : (<p className="mt-4">Loading...</p>)) : (
                     <>
                         <div className="flex flex-wrap items-center gap-3 mt-3 mb-6">
                             <h2 className="text-3xl font-bold">{product.productName}</h2>
@@ -158,7 +168,7 @@ export default function EditProduct() {
                                 <label className="label mt-3">Product photo link</label>
                                 <input className="input w-full" type="text" value={editForm.productPhotoUrl} onChange={(e) => setEditForm({ ...editForm, productPhotoUrl: e.target.value })}></input>
 
-                                <button className="btn btn-primary mt-4" onClick={saveChanges}>Save changes</button>
+                                <button className="btn btn-primary mt-4" disabled={sending} onClick={saveChanges}>Save changes</button>
                             </div>
 
                             <div className="card p-6 min-w-0">
@@ -177,7 +187,7 @@ export default function EditProduct() {
                                 <input className="input w-full mt-2" type="text" placeholder="Note (optional)" value={stockForm.note} onChange={(e) => setStockForm({ ...stockForm, note: e.target.value })}></input>
                                 {(stockError) ? (<p className="error-text">{stockError}</p>) : (<></>)}
 
-                                <button className="btn btn-primary mt-3" onClick={adjustStock}>Update stock</button>
+                                <button className="btn btn-primary mt-3" disabled={sending} onClick={adjustStock}>Update stock</button>
 
                                 <h3 className="font-bold mt-6 mb-2">Stock history</h3>
                                 {

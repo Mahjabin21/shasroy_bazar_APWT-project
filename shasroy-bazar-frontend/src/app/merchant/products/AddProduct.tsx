@@ -3,6 +3,7 @@ import { useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
+import { todayDate } from "@/lib/dates"
 import Message from "@/components/Message"
 
 export type FormData = {
@@ -58,11 +59,12 @@ export default function AddProduct({ onCreated }: AddProductProps) {
     let [errorData, setErrorData] = useState<ErrorData>({})
     let [created, setCreated] = useState<Product | null>(null)
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     const Validate = () => {
 
         const errorObj: ErrorData = {}
-        const today = new Date().toISOString().slice(0, 10)
+        const today = todayDate()
 
         if (formData.productName.trim().length == 0) {
             errorObj.productName = "Product name is required"
@@ -105,6 +107,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
     }
 
     const sendData = async () => {
+        setSending(true)
         setCreated(null)
         setError("")
 
@@ -129,6 +132,9 @@ export default function AddProduct({ onCreated }: AddProductProps) {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -207,7 +213,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
                 </div>
             </div>
 
-            <input className="btn btn-primary w-full mt-5" type="submit" value="Publish product"></input>
+            <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Publish product"}></input>
         </form>
     )
 }

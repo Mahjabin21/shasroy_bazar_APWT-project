@@ -39,14 +39,17 @@ export default function InventoryPage() {
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
             try {
                 const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data)
+                // the stock of a removed product can no longer be changed
+                const listed = res.data.filter((p) => p.listingStatus != "REMOVED")
+                setProducts(listed)
 
-                const id = (selectedId == 0 && res.data.length > 0) ? res.data[0].listingId : selectedId
+                const id = (selectedId == 0 && listed.length > 0) ? listed[0].listingId : selectedId
 
                 if (id != 0) {
                     setSelectedId(id)
@@ -64,7 +67,8 @@ export default function InventoryPage() {
 
     const selected = products.find((p) => p.listingId == selectedId)
     const stock = Number(selected?.quantityAvailable ?? 0)
-    const newStock = (adding) ? stock + stockForm.quantity : stock - stockForm.quantity
+    // rounded, because 0.1 + 0.2 is 0.30000000000000004 in JavaScript
+    const newStock = Math.round(((adding) ? stock + stockForm.quantity : stock - stockForm.quantity) * 100) / 100
 
     async function saveStock() {
         setSuccess("")
@@ -85,6 +89,7 @@ export default function InventoryPage() {
             reason: stockForm.reason,
         }
         if (stockForm.note.trim()) body.note = stockForm.note.trim()
+        setSending(true)
 
         try {
             const res = await axios.post<{ quantityAvailable: number }>(API_URL + "/inventory/" + selectedId + "/adjust", body, authHeader())
@@ -94,6 +99,9 @@ export default function InventoryPage() {
         }
         catch (err) {
             setError(getErrorMessage(err))
+        }
+        finally {
+            setSending(false)
         }
     }
 
@@ -176,7 +184,7 @@ export default function InventoryPage() {
                                 <label className="label mt-4">Note</label>
                                 <input className="input w-full" type="text" placeholder="e.g. New supplier delivery" value={stockForm.note} onChange={(e) => setStockForm({ ...stockForm, note: e.target.value })}></input>
 
-                                <button className="btn btn-primary w-full mt-4" onClick={saveStock}>Save · new stock {newStock}</button>
+                                <button className="btn btn-primary w-full mt-4" disabled={sending} onClick={saveStock}>Save · new stock {newStock}</button>
                             </div>
 
                             <div className="card p-6">

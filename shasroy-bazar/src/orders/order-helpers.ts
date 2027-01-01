@@ -69,7 +69,10 @@ export async function restoreOrderStock(
     }
   }
 
-  for (const [listingId, quantity] of stockToRestore) {
+  // NFR09: same lock order as placing an order (lowest id first), so a
+  // cancellation and a new order cannot block each other.
+  const sortedStock = [...stockToRestore].sort((a, b) => a[0] - b[0]);
+  for (const [listingId, quantity] of sortedStock) {
     const product = await productRepo.findOne({
       where: { listingId },
       lock: { mode: 'pessimistic_write' },

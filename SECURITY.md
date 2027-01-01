@@ -38,6 +38,18 @@ Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` fil
 | Send an impossible date of birth, so that the database error writes the form and the PIN hash into the log | Only a real date is accepted, before the database is used |
 | Two people take one number at the same moment | Unique columns, and the second person gets a clear message |
 
+## Orders: attacks we tried
+
+Each one has a test in `test/last-unit.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| 2 or 20 customers order the last unit at the same moment | The product row is locked, so the orders go one by one. One order, the others see "Insufficient stock" |
+| One customer sends the same order 10 times at once | The same lock: only as many orders as there is stock |
+| The last unit is ordered alone and inside a bundle | Bundles lock their products too. A refused order keeps nothing |
+| Orders with the same products in opposite order (they blocked each other, and most got a server error) | Bundles and products are always locked from the lowest id |
+| Cancel, late payment and the clean-up of unpaid orders at the same moment | The order row is locked, so the stock goes back only once |
+
 ## Merchant login: attacks we tried
 
 One person has two separate logins: the customer number and PIN, and the store number and 6-digit merchant PIN. Each attack has a test in `test/merchant-login.e2e-spec.ts`.
@@ -76,20 +88,23 @@ PINs from before the 6-digit rule still work until the person changes them.
 | Customers see the store number on their orders, so someone could block a store's login with wrong PINs | Low | Accepted. An open login keeps working, and Forgot PIN removes the block |
 | Someone who can read a person's email can change both PINs | Medium | Accepted. The owner gets an email about every change |
 | Accounts without an email cannot use Forgot PIN | Low | They contact support |
-| The admin login has no block after wrong passwords | High when hosted | Separate task, before hosting (S15) |
+| The admin login has no block after wrong passwords | High when hosted | No block for now (team lead). Use a long password that is used nowhere else |
 | The register form says when a number or email already has an account (needed by FR-01) | Low | Limited requests for each IP address |
 | Someone can use up the 5 codes an hour of another person's email | Low | Accepted. It ends after an hour |
-| Behind a hosting proxy, all visitors look like one IP address, so 30 forms an hour would be the limit for everyone | High when hosted | Set `trust proxy` in the hosting task (S15) |
+| Behind a hosting proxy, all visitors would look like one IP address and share one limit | High when hosted | `TRUST_PROXY` fixes it. The right number must be checked on the live server |
 | The free email plan has 200 emails a month. An attacker with many IP addresses could use them up, and nobody could register | Medium when hosted | Watch the usage in EmailJS. A paid plan or a CAPTCHA if it happens |
 | The EmailJS private key can send any email from our Gmail | High if it leaks | Only in `.env`, never in the frontend. Make a new one if it leaks |
 | When the database itself fails (for example it is full), NestJS writes the values of that query into the log, for every module | Medium | Separate Pull Request: one error filter that logs only the error code |
 | Limits are counted in memory, for one running backend | Low | Use a shared store if there is ever more than one |
 | CORS allows only the address in `FRONTEND_URL` | Setup | Set the live address in the hosting task (S15) |
-| No security headers (for example with `helmet`) | Low | Hosting task (S15) |
 | `npm audit`: `mysql2` (high, installed but not used, we use PostgreSQL) and `axios` (moderate) | Low | Separate Pull Request |
 
 ## When hosted
 
+All steps are in `HOSTING.md`.
+
 - `NODE_ENV=production`, a new long `JWT_SECRET` and the four `EMAILJS_` settings
 - `FRONTEND_URL`, `BACKEND_URL` and `DB_SSL=true`, and `NEXT_PUBLIC_API_URL` for the frontend
+- `TRUST_PROXY`, so the limits count each visitor and nobody can escape them with an invented IP address
+- The first admin comes from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`. Delete the password after the first start
 - No demo accounts, HTTPS only

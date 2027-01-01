@@ -39,12 +39,19 @@ export class InventoryService {
         throw new NotFoundException('Product listing not found for this merchant');
 
       if (product.listingStatus !== ProductListingStatus.ACTIVE)
-         throw new BadRequestException('Removed products cannot be restocked');
+         throw new BadRequestException(
+          (product.listingStatus === ProductListingStatus.SUSPENDED)
+            ? 'An administrator suspended this product, so its stock cannot be changed'
+            : 'Removed products cannot be restocked',
+         );
 
       const before = Number(product.quantityAvailable);
-      const after = before + dto.quantity;
+      // rounded, because 0.1 + 0.2 is 0.30000000000000004 in JavaScript
+      const after = Math.round((before + dto.quantity) * 100) / 100;
       if (after < 0) 
         throw new BadRequestException('Stock cannot become negative');
+      if (after > 99999999.99)
+        throw new BadRequestException('Stock cannot be more than 99999999.99');
 
 
       product.quantityAvailable = after;
