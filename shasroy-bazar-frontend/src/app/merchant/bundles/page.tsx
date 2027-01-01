@@ -11,7 +11,7 @@ import Tabs from "@/components/Tabs"
 
 export type ItemForm = {
     listingId: number,
-    quantity: number,
+    quantity: string,
 }
 
 
@@ -77,14 +77,16 @@ export default function MerchantBundlesPage() {
     }
 
     function addItem(bundleId: number) {
-        const form = itemForms[bundleId] ?? { listingId: 0, quantity: 1 }
+        const form = itemForms[bundleId] ?? { listingId: 0, quantity: "1" }
 
-        if (form.listingId == 0 || !Number.isInteger(form.quantity) || form.quantity < 1) {
+        const quantity = Number(form.quantity)
+
+        if (form.listingId == 0 || !Number.isInteger(quantity) || quantity < 1) {
             setSuccess("")
             setError("Choose a product and a whole quantity of at least 1")
             return
         }
-        run(() => axios.post(API_URL + "/bundles/" + bundleId + "/items", form, authHeader()), "Product added. The bundle price was recalculated.")
+        run(() => axios.post(API_URL + "/bundles/" + bundleId + "/items", { listingId: form.listingId, quantity: quantity }, authHeader()), "Product added. The bundle price was recalculated.")
     }
 
     function setItemForm(bundleId: number, form: ItemForm) {
@@ -130,7 +132,7 @@ export default function MerchantBundlesPage() {
                                         (b.items ?? []).map((item) => (
                                             <div key={item.listingId} className="flex items-center gap-2 text-muted py-1">
                                                 <span>{item.product.productName} × {Number(item.quantity)} {item.product.unit}</span>
-                                                <button className="link-danger ml-auto text-[13px]" disabled={sending} onClick={() => run(
+                                                <button className="link-danger ml-auto text-sm" disabled={sending} onClick={() => run(
                                                     () => axios.delete(API_URL + "/bundles/" + b.bundleId + "/items/" + item.listingId, authHeader()),
                                                     "Item removed."
                                                 )}>Remove</button>
@@ -140,7 +142,7 @@ export default function MerchantBundlesPage() {
 
                                     <div className="flex gap-2 my-3">
                                         <select className="input flex-1 min-w-0" value={itemForms[b.bundleId]?.listingId ?? 0} onChange={(e) => {
-                                            setItemForm(b.bundleId, { listingId: Number(e.target.value), quantity: itemForms[b.bundleId]?.quantity ?? 1 })
+                                            setItemForm(b.bundleId, { listingId: Number(e.target.value), quantity: itemForms[b.bundleId]?.quantity ?? "1" })
                                         }}>
                                             <option value={0}>Add a product...</option>
                                             {
@@ -149,8 +151,8 @@ export default function MerchantBundlesPage() {
                                                 ))
                                             }
                                         </select>
-                                        <input className="input w-18" type="number" min="1" step="1" aria-label="Quantity" value={itemForms[b.bundleId]?.quantity ?? 1} onChange={(e) => {
-                                            setItemForm(b.bundleId, { listingId: itemForms[b.bundleId]?.listingId ?? 0, quantity: Number(e.target.value) })
+                                        <input className="input w-18" type="number" min="1" step="1" aria-label="Quantity" value={itemForms[b.bundleId]?.quantity ?? "1"} onChange={(e) => {
+                                            setItemForm(b.bundleId, { listingId: itemForms[b.bundleId]?.listingId ?? 0, quantity: e.target.value })
                                         }}></input>
                                         <button className="btn btn-mint" disabled={sending} onClick={() => addItem(b.bundleId)}>Add</button>
                                     </div>

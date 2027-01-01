@@ -113,7 +113,7 @@ export default function AdminEkycPage() {
                             <div className="flex items-start justify-between mb-5">
                                 <div>
                                     <h2 className="text-2xl font-bold">{selected.fullName}</h2>
-                                    <p className="text-[13px] text-muted">Customer #{selected.userId} · submitted {new Date(selected.submittedAt).toLocaleString("en-GB")}</p>
+                                    <p className="text-sm text-muted">Customer #{selected.userId} · submitted {new Date(selected.submittedAt).toLocaleString("en-GB")}</p>
                                 </div>
                                 {
                                     (selected.verificationStatus == "pending") ? (
@@ -130,7 +130,7 @@ export default function AdminEkycPage() {
                                         { label: "Selfie", url: selected.selfieUrl },
                                     ].map((d) => (
                                         <div key={d.label}>
-                                            <p className="text-[13px] text-muted mb-1.5">{d.label}</p>
+                                            <p className="text-sm text-muted mb-1.5">{d.label}</p>
                                             <a href={d.url} target="_blank" className="h-48 rounded-xl bg-mint-soft border border-mint-line text-primary flex flex-col items-center justify-center gap-1 hover:border-primary">
                                                 <Icon name={(d.label == "Selfie") ? "users" : "card"} size={36} />
                                                 <span className="font-semibold">Open {d.label}</span>

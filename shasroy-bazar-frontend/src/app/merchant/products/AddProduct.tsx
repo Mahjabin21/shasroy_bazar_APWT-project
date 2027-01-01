@@ -11,13 +11,14 @@ export type FormData = {
     productName: string,
     category: string,
     description: string,
-    quantityAvailable: number,
+    // text, so the box starts empty: a real 0 would stay in front of the typed number
+    quantityAvailable: string,
     unit: string,
     productPhotoUrl: string,
     expiryDate: string,
     expiryPhotoUrl: string,
-    merchantOriginalPrice: number,
-    mrp: string,
+    merchantOriginalPrice: string,
+     mrp: string,
     mrpPhotoUrl: string,
 }
 
@@ -39,12 +40,12 @@ const emptyForm: FormData = {
     productName: "",
     category: "",
     description: "",
-    quantityAvailable: 0,
+    quantityAvailable: "",
     unit: "",
     productPhotoUrl: "",
     expiryDate: "",
     expiryPhotoUrl: "",
-    merchantOriginalPrice: 0,
+    merchantOriginalPrice: "",
     mrp: "",
     mrpPhotoUrl: "",
 }
@@ -82,7 +83,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
             errorObj.category = "Category is required"
         }
 
-        if (formData.quantityAvailable <= 0) {
+        if (Number(formData.quantityAvailable) <= 0) {
             errorObj.quantityAvailable = "Quantity must be more than 0"
         }
 
@@ -105,7 +106,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
             errorObj.expiryPhotoUrl = "Upload a photo of the printed expiry date"
         }
 
-        if (formData.merchantOriginalPrice <= 0) {
+        if (Number(formData.merchantOriginalPrice) <= 0) {
             errorObj.merchantOriginalPrice = "Price must be more than 0"
         }
 
@@ -132,11 +133,11 @@ export default function AddProduct({ onCreated }: AddProductProps) {
         const body: Record<string, string | number> = {
             productName: formData.productName.trim(),
             category: formData.category.trim(),
-            quantityAvailable: formData.quantityAvailable,
+            quantityAvailable: Number(formData.quantityAvailable),
             unit: formData.unit.trim(),
             expiryDate: formData.expiryDate,
             expiryPhotoUrl: formData.expiryPhotoUrl,
-            merchantOriginalPrice: formData.merchantOriginalPrice,
+            merchantOriginalPrice: Number(formData.merchantOriginalPrice),
         }
         if (formData.description.trim()) body.description = formData.description.trim()
         if (formData.productPhotoUrl) body.productPhotoUrl = formData.productPhotoUrl
@@ -170,7 +171,7 @@ export default function AddProduct({ onCreated }: AddProductProps) {
 
         }}>
             <h2 className="text-xl font-bold mb-1">Add product</h2>
-            <p className="text-[13px] text-muted mb-4">An administrator reviews it before customers can see it. The platform sets the selling price.</p>
+            <p className="text-sm text-muted mb-4">An administrator reviews it before customers can see it. The platform sets the selling price.</p>
 
             {
                 (created) ? (
@@ -204,13 +205,13 @@ export default function AddProduct({ onCreated }: AddProductProps) {
 
                 <div>
                     <label className="label">Price (Tk)</label>
-                    <input className="input w-full" type="number" min="0" step="0.01" value={formData.merchantOriginalPrice} onChange={(e) => setFormData({ ...formData, merchantOriginalPrice: Number(e.target.value) })}></input>
+                    <input className="input w-full" type="number" min="0" step="0.01" placeholder="0" value={formData.merchantOriginalPrice} onChange={(e) => setFormData({ ...formData, merchantOriginalPrice: e.target.value })}></input>
                     <span className="error-text">{errorData.merchantOriginalPrice}</span>
                 </div>
 
                 <div>
                     <label className="label">Stock qty</label>
-                    <input className="input w-full" type="number" min="0" step="0.01" value={formData.quantityAvailable} onChange={(e) => setFormData({ ...formData, quantityAvailable: Number(e.target.value) })}></input>
+                    <input className="input w-full" type="number" min="0" step="0.01" placeholder="0" value={formData.quantityAvailable} onChange={(e) => setFormData({ ...formData, quantityAvailable: e.target.value })}></input>
                     <span className="error-text">{errorData.quantityAvailable}</span>
                 </div>
 

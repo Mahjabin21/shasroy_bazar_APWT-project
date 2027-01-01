@@ -1,6 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import DashboardBars from "@/components/DashboardBars"
+import useFetch from "@/hooks/useFetch"
+import { statusCounts, completedTotals } from "@/lib/dashboardData"
 import axios from "axios"
 import Link from "next/link"
 import Image from "next/image"
@@ -20,7 +23,8 @@ export default function CustomerDashboard() {
     let [ekycStatus, setEkycStatus] = useState<string>("loading...")
     let [zoneName, setZoneName] = useState<string>("loading...")
     let [zoneClosed, setZoneClosed] = useState<boolean>(false)
-    let [orders, setOrders] = useState<Order[]>([])
+    const history = useFetch<Order[]>("/orders/my")
+    const orders = history.data ?? []
     let [products, setProducts] = useState<Product[]>([])
     let [expiringSoon, setExpiringSoon] = useState<Product[]>([])
 
@@ -43,14 +47,6 @@ export default function CustomerDashboard() {
             }
             catch {
                 setZoneName("unknown")
-            }
-
-            try {
-                const res = await axios.get<Order[]>(API_URL + "/orders/my", authHeader())
-                setOrders(res.data)
-            }
-            catch {
-                setOrders([])
             }
 
             // newest products (needs a selected zone)
@@ -178,7 +174,7 @@ export default function CustomerDashboard() {
             <section className="panel">
                 <div className="flex items-center justify-between mb-4">
                     <h2 className="panel-title">New in your zone</h2>
-                    <Link href="/customer/products" className="link uppercase text-[13px] tracking-wide">View all</Link>
+                    <Link href="/customer/products" className="link uppercase text-sm tracking-wide">View all</Link>
                 </div>
                 {(products.length == 0) ? (<p className="text-muted">No products to show yet. Check back soon or choose another zone.</p>) : (<></>)}
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -195,7 +191,7 @@ export default function CustomerDashboard() {
                     <section className="panel">
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="panel-title">Quick reorder</h2>
-                            <Link href="/customer/orders" className="link uppercase text-[13px] tracking-wide">My orders</Link>
+                            <Link href="/customer/orders" className="link uppercase text-sm tracking-wide">My orders</Link>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                             {reorder.map((p) => (<ReorderCard key={p.listingId} product={p} />))}
@@ -203,6 +199,19 @@ export default function CustomerDashboard() {
                     </section>
                 ) : (<></>)
             }
+
+            <section className="my-6">
+                <h2 className="panel-title mb-4">Your shopping history</h2>
+                {history.loading ? <p role="status">Loading your orders...</p> : history.error ?
+                    <div role="alert">{history.error} <button className="link" onClick={history.reload}>Retry</button></div> :
+                    <div className="grid gap-5 md:grid-cols-2">
+                        <DashboardBars title="Orders by status" note="All orders in your history" rows={statusCounts(orders)}
+                            empty="Your first order will appear here." />
+                        <DashboardBars title="Picked-up orders by month" money rows={completedTotals(orders, new Date())}
+                            note="Order value before refunds, by month placed · Dhaka time"
+                            empty="No picked-up orders placed in the last six months." />
+                    </div>}
+            </section>
         </div>
     )
 }
@@ -215,7 +224,7 @@ function CategoryTile({ name, text, image, href }: { name: string, text: string,
                 <Image src={image} alt="" fill sizes="(min-width: 1024px) 16vw, 50vw" className="photo object-cover" />
             </span>
             <span className="font-serif text-lg font-bold leading-tight mt-3 px-2">{name}</span>
-            <span className="text-[13px] text-ink/75 px-2 pb-3">{text}</span>
+            <span className="text-sm text-ink/75 px-2 pb-3">{text}</span>
         </Link>
     )
 }
@@ -230,7 +239,7 @@ function ReorderCard({ product }: { product: Product }) {
             <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="size-16 bg-mint-soft" />
             <div className="min-w-0">
                 <p className="font-bold truncate">{product.productName}</p>
-                <p className="text-[13px] text-muted">৳{product.systemPrice} / {product.unit}</p>
+                <p className="text-sm text-muted">৳{product.systemPrice} / {product.unit}</p>
             </div>
             <button className="btn btn-primary !min-h-9 !px-4 ml-auto" aria-label={"Add again: " + product.productName} onClick={() => {
                 addToCart({ type: "listing", id: product.listingId, name: product.productName, price: Number(product.systemPrice), quantity: 1 })

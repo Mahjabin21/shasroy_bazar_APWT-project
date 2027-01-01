@@ -9,6 +9,7 @@ import { paymentMethods } from "@/lib/payment"
 import { Order } from "@/lib/types"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import Message from "@/components/Message"
+import SuccessModal from "@/components/SuccessModal"
 
 export type PayForm = {
     payment_method: string,
@@ -38,6 +39,9 @@ export default function PayOrder() {
     const method = paymentMethods.find((m) => m.value == searchParams.get("method"))?.value ?? "bKash"
     const returnMessage = returnMessages[searchParams.get("payment") ?? ""] ?? ""
 
+    // the checkout page sends the customer here with ?placed=1
+    const justPlaced = (searchParams.get("placed") == "1")
+
     let [order, setOrder] = useState<Order | null>(null)
     let [payForm, setPayForm] = useState<PayForm>({ payment_method: method, simulation_result: "success" })
     let [paying, setPaying] = useState<boolean>(false)
@@ -56,6 +60,11 @@ export default function PayOrder() {
 
         loadData()
     }, [orderId])
+
+    // take "placed" out of the address, so a refresh does not show the pop-up again
+    function closePopup() {
+        window.history.replaceState(null, "", "/customer/orders/" + orderId + "/pay?method=" + encodeURIComponent(method))
+    }
 
     async function payOnline() {
         setError("")
@@ -117,6 +126,20 @@ export default function PayOrder() {
 
     return (
         <div>
+            {
+                (justPlaced) ? (
+                    <SuccessModal title="Order placed!" text="Your items are reserved. Pay now to confirm the order." onClose={closePopup}
+                        rows={[
+                            { label: "Order number", value: "#" + order.order_id },
+                            { label: "Total to pay", value: "৳" + order.total_amount },
+                            ...((order.reservation_expires_at) ? [{ label: "Pay before", value: new Date(order.reservation_expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }] : []),
+                        ]}>
+                        <button className="btn btn-primary w-full" onClick={closePopup}>Continue to payment</button>
+                        <button className="btn btn-outline w-full" onClick={() => router.replace("/customer/orders/" + orderId)}>Pay later</button>
+                    </SuccessModal>
+                ) : (<></>)
+            }
+
             <CheckoutSteps current={2} />
 
             <div className="card max-w-[520px] mx-auto p-6 sm:p-8">
@@ -132,11 +155,11 @@ export default function PayOrder() {
                 }
 
                 <button className="btn btn-primary w-full" disabled={paying} onClick={payOnline}>Pay online with SSLCommerz</button>
-                <p className="text-center text-muted text-[13px] mt-2">Test mode: card, bKash or Nagad, no real money</p>
+                <p className="text-center text-muted text-sm mt-2">Test mode: card, bKash or Nagad, no real money</p>
 
                 <Message error={error} />
 
-                <p className="text-center text-muted text-[13px] border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
+                <p className="text-center text-muted text-sm border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
 
                 <label className="label" htmlFor="payment_method">Pay with</label>
                 <select className="input w-full" id="payment_method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value })}>
@@ -152,7 +175,7 @@ export default function PayOrder() {
                 <button className="btn btn-outline w-full mt-5" disabled={paying} onClick={pay}>
                     {(paying) ? "Processing..." : "Pay ৳" + order.total_amount}
                 </button>
-                <Link href={"/customer/orders/" + orderId} className="block text-center link text-[13px] mt-4">Pay later</Link>
+                <Link href={"/customer/orders/" + orderId} className="block text-center link text-sm mt-4">Pay later</Link>
             </div>
         </div>
     )

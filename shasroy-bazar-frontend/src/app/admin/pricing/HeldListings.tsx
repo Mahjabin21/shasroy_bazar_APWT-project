@@ -23,7 +23,7 @@ export default function HeldListings({ listings, onPick }: HeldListingsProps) {
     return (
         <div className="card p-6 mb-6">
             <h2 className="text-xl font-bold mb-1">Waiting for a market price ({listings.length})</h2>
-            <p className="text-[13px] text-muted mb-3">Customers cannot see these listings. Add a price, then approve the listing on the Products page.</p>
+            <p className="text-sm text-muted mb-3">Customers cannot see these listings. Add a price, then approve the listing on the Products page.</p>
 
             <ul className="max-h-80 overflow-y-auto">
                 {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
-import { useParams, useSearchParams } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import useSend from "@/hooks/useSend"
 import { Order, Payment, PickupInfo, Refund } from "@/lib/types"
@@ -11,16 +11,20 @@ import StatusBadge from "@/components/StatusBadge"
 import OrderSteps from "@/components/OrderSteps"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import Message from "@/components/Message"
+import SuccessModal from "@/components/SuccessModal"
 import Icon from "@/components/Icon"
 
 
 export default function OrderDetails() {
 
+    const router = useRouter()
     const params = useParams<{ id: string }>()
     const orderId = params.id
 
-    // the payment page sends the customer here with ?paid=1
-    const justPaid = (useSearchParams().get("paid") == "1")
+    // the payment page sends the customer here with ?paid=1.
+    // Closing the pop-up makes it ?paid=seen: the thank-you text stays, the pop-up does not come back
+    const paid = useSearchParams().get("paid")
+    const justPaid = (paid == "1" || paid == "seen")
 
     let [order, setOrder] = useState<Order | null>(null)
     let [pickup, setPickup] = useState<PickupInfo | null>(null)
@@ -58,6 +62,10 @@ export default function OrderDetails() {
         loadData()
     }, [orderId])
 
+    function closePopup() {
+        window.history.replaceState(null, "", "/customer/orders/" + orderId + "?paid=seen")
+    }
+
     async function requestRefund() {
         setSuccess("")
 
@@ -85,6 +93,20 @@ export default function OrderDetails() {
 
     return (
         <div>
+            {
+                (paid == "1" && order?.order_status == "Confirmed") ? (
+                    <SuccessModal title="Payment successful!" text="Your order is confirmed. Show the pickup code at the store." onClose={closePopup}
+                        rows={[
+                            { label: "Order number", value: "#" + order.order_id },
+                            { label: "Amount paid", value: "৳" + order.total_amount },
+                            ...((pickup?.pickup_code) ? [{ label: "Pickup code", value: pickup.pickup_code }] : []),
+                        ]}>
+                        <button className="btn btn-primary w-full" onClick={closePopup}>View order</button>
+                        <button className="btn btn-outline w-full" onClick={() => { closePopup(); router.push("/customer/products") }}>Continue shopping</button>
+                    </SuccessModal>
+                ) : (<></>)
+            }
+
             {
                 (justPaid && order?.order_status == "Confirmed") ? (
                     <>
@@ -134,7 +156,7 @@ export default function OrderDetails() {
                                     <span className="font-semibold">Total</span>
                                     <span className="text-[22px] font-bold">৳{order.total_amount}</span>
                                 </div>
-                                <p className="text-[13px] text-muted mt-2">Placed {new Date(order.order_created_at).toLocaleString()} · Pickup</p>
+                                <p className="text-sm text-muted mt-2">Placed {new Date(order.order_created_at).toLocaleString()} · Pickup</p>
 
                                 {
                                     (canPay) ? (
@@ -190,9 +212,9 @@ export default function OrderDetails() {
                                         {
                                             (pickup.pickup_code) ? (
                                                 <div className="rounded-[10px] bg-surface border border-dashed border-primary p-4 my-3 text-center">
-                                                    <p className="text-[13px] text-muted">Your pickup code</p>
+                                                    <p className="text-sm text-muted">Your pickup code</p>
                                                     <p className="text-4xl font-bold tracking-widest text-primary">{pickup.pickup_code}</p>
-                                                    <p className="text-[13px] text-muted">Show this code to the merchant when you collect the order.</p>
+                                                    <p className="text-sm text-muted">Show this code to the merchant when you collect the order.</p>
                                                 </div>
                                             ) : (pickup.order_status == "Pending Payment") ? (
                                                 <p className="text-muted mt-2">Your pickup code appears here after payment.</p>
@@ -200,7 +222,7 @@ export default function OrderDetails() {
                                                 <p className="text-muted mt-2">No pickup code to show: this order is {pickup.order_status}.</p>
                                             )
                                         }
-                                        <p className="text-[13px] text-muted mt-2">{pickup.instructions}</p>
+                                        <p className="text-sm text-muted mt-2">{pickup.instructions}</p>
                                     </div>
                                 ) : (<></>)
                             }
@@ -218,7 +240,7 @@ export default function OrderDetails() {
                                 }
                             </div>
 
-                            <p className="text-[13px] text-muted">Need help with this order? <Link href="/complaints" className="link">Contact support</Link></p>
+                            <p className="text-sm text-muted">Need help with this order? <Link href="/complaints" className="link">Contact support</Link></p>
                         </div>
                     </div>
                 )

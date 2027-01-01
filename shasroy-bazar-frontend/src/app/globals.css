@@ -9,10 +9,20 @@
   --font-sans: var(--font-dm-sans), system-ui, "Segoe UI", Arial, sans-serif;
   --font-serif: var(--font-frank-ruhl), Georgia, "Times New Roman", serif;
 
+  /* Text sizes. Nothing on the site is smaller than text-xs:
+     text-xs 14px (notes, table headings), text-sm 15px (labels, tables), text-base 16px (normal text).
+     Use these names in a page, not sizes in px */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+
   --color-primary: #3b6d1c;
+  --text-color-primary: #3b6d1c;   /* text-primary only: green words. The dark theme needs a brighter green */
   --color-primary-dark: #2b5313;
   --color-sun: #ffc940;
   --color-gold: #ffc940;
+  --color-on-gold: #1d2b1a;   /* text on yellow: dark in both themes, the yellow does not change */
   --color-gold-text: #7a5200;
   --color-gold-tint: #fff4d6;
   --color-gold-line: #f3dfa6;
@@ -47,7 +57,8 @@
 .dark {
   color-scheme: dark;
 
-  --color-primary: #4f8c2b;
+  --color-primary: #488127;   /* buttons, with white text on them */
+  --text-color-primary: #84c35a;
   --color-primary-dark: #3b6d1c;
   --color-gold-text: #f2c75c;
   --color-gold-tint: #2b2412;
@@ -98,7 +109,7 @@
 body {
   background: var(--color-page);
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 @layer base {
@@ -115,7 +126,7 @@ body {
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-[10px] border border-transparent text-[13px] font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap;
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-[10px] border border-transparent text-sm font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap;
   }
   .btn:disabled {
     @apply opacity-50 cursor-not-allowed;
@@ -146,13 +157,13 @@ body {
   }
 
   .label {
-    @apply block text-[13px] font-semibold mb-1.5;
+    @apply block text-sm font-semibold mb-1.5;
   }
   .input {
-    @apply min-h-11 px-3.5 py-2 rounded-[10px] border border-line bg-surface text-sm placeholder:text-muted focus:outline-2 focus:outline-primary;
+    @apply min-h-11 px-3.5 py-2 rounded-[10px] border border-line bg-surface text-base placeholder:text-muted focus:outline-2 focus:outline-primary;
   }
   .error-text {
-    @apply block text-[13px] text-danger;
+    @apply block text-sm text-danger;
   }
   .link {
     @apply text-primary font-semibold hover:underline cursor-pointer;

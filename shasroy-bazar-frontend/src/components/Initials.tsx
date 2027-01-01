@@ -21,7 +21,7 @@ export default function Initials({ name, round, gold }: InitialsProps) {
     }
 
     return (
-        <span className={"inline-flex items-center justify-center shrink-0 size-10.5 text-[13px] font-semibold uppercase "
+        <span className={"inline-flex items-center justify-center shrink-0 size-10.5 text-sm font-semibold uppercase "
             + ((round) ? "rounded-full " : "rounded-[10px] ")
             + ((gold) ? "bg-gold-tint text-gold-text" : "bg-mint text-primary")}>
             {letters}
