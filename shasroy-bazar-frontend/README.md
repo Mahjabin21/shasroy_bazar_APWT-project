@@ -65,7 +65,7 @@ VALUES ('System Admin', 'admin@shasroy.com', '<hash from above>', 'super', 'acti
 | Public | `/`, `/login`, `/register` | static / CSR |
 | Customer | `/customer` dashboard, `ekyc`, `zone`, `products`, `products/[id]`, `bundles`, `cart`, `checkout`, `orders`, `orders/[id]`, `orders/[id]/pay`, `payments`, `refunds`, `donations`, `organization`, `advertisements`, `become-merchant` | CSR, product details **SSR** |
 | Merchant | `/merchant` dashboard, `profile`, `products` (with the add form), `products/[id]`, `inventory`, `expiry`, `pricing`, `bundles`, `orders`, `donations` | CSR |
-| Admin | `/admin` dashboard, `ekyc`, `merchants`, `products`, `users`, `zones`, `pricing`, `purchase-limits`, `expiry`, `orders`, `payments`, `refunds`, `donations`, `organizations`, `advertisements`, `complaints`, `reports` | CSR, dashboard and reports **SSR** |
+| Admin | `/admin` dashboard, `ekyc`, `merchants`, `products`, `users`, `zones`, `pricing`, `purchase-limits`, `expiry`, `orders`, `payments`, `refunds`, `donations`, `organizations`, `advertisements`, `complaints`, `reports`, `action-log` | CSR, dashboard and reports **SSR** |
 | Customer + Merchant | `/complaints` | CSR |
 | Everyone logged in | `/notifications` | CSR |
 
