@@ -199,10 +199,10 @@ export default function RegisterPage() {
                             <div>
                                 <label className="label" htmlFor="pin">PIN</label>
                                 <div className="relative">
-                                    <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
+                                    <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                         setFormData({ ...formData, pin: e.target.value })
                                     }}></input>
-                                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                                         setShowPin(!showPin)
                                     }}>{(showPin) ? "Hide" : "Show"}</button>
                                 </div>
@@ -213,10 +213,10 @@ export default function RegisterPage() {
                             <div>
                                 <label className="label" htmlFor="confirmPin">Confirm PIN</label>
                                 <div className="relative">
-                                    <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
+                                    <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
                                         setFormData({ ...formData, confirmPin: e.target.value })
                                     }}></input>
-                                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                                         setShowPin(!showPin)
                                     }}>{(showPin) ? "Hide" : "Show"}</button>
                                 </div>
