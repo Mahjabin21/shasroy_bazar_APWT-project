@@ -21,6 +21,7 @@ Found a problem? Tell Maisha privately. Do not write it in a public issue. Test 
 - [ ] Prices, amounts and statuses come from the database, never from the page
 - [ ] Open to everyone? Then it needs a rate limit
 - [ ] Logs hold no codes, PINs, tokens, emails or phone numbers
+- [ ] Changes something as admin? Then it needs a line in `src/action-log/action-list.ts`
 
 ## Registration: attacks we tried
 
@@ -62,6 +63,13 @@ Donations, organisations, advertisements and complaints. Each one has a test in 
 | A review reason that is a number, a list, only spaces or very long (some gave a server error) | Refused by the DTO before the database is used |
 | A complaint with an evidence link that is not a web page, for the administrator to click on | Only `http://` and `https://` links are accepted |
 | Decide or read the admin lists as a customer, as a merchant or without a login | Refused by the login and role guards |
+
+## Admin action log (NFR-13)
+
+- Every action of an admin that changes something is recorded: who, what, when, the status before and after, and the reason
+- The record is written before the action. Without a record the action does not run
+- The API can only read the log. The reason is stored, but no NID number, password or phone number
+- A new admin route needs a line in `src/action-log/action-list.ts`. A test fails when it is missing
 
 ## Orders: attacks we tried
 

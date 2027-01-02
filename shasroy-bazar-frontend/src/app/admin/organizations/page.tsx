@@ -13,6 +13,7 @@ import ConfirmModal from "@/components/ConfirmModal"
 import { useToast } from "@/components/Toast"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
+import EditOrganization from "./EditOrganization"
 
 
 export default function AdminOrganizationsPage() {
@@ -28,6 +29,9 @@ export default function AdminOrganizationsPage() {
 
     // the window that asks before "reject" or "delete"
     let [asking, setAsking] = useState<"" | "reject" | "delete">("")
+
+    // the organisation in the "edit" window
+    let [editing, setEditing] = useState<Organization | null>(null)
 
     function openOrg(id: number) {
         setSelectedId(id)
@@ -70,6 +74,8 @@ export default function AdminOrganizationsPage() {
                         onClose={() => { setAsking(""); clearError() }} />
                 ) : (<></>)
             }
+
+            {(editing) ? (<EditOrganization organization={editing} onClose={() => { setEditing(null); list.reload() }} />) : (<></>)}
 
             {/* outside the card, so it stays when the organisation moved to another tab */}
             <Message error={(asking) ? "" : error} />
@@ -136,7 +142,8 @@ export default function AdminOrganizationsPage() {
                                         </>
                                     ) : (<></>)
                                 }
-                                <button className="link-danger ml-auto" disabled={sending} onClick={() => { clearError(); setAsking("delete") }}>Delete</button>
+                                <button className="link ml-auto" disabled={sending} onClick={() => { clearError(); setSelectedId(selected.org_id); setEditing(selected) }}>Edit</button>
+                                <button className="link-danger" disabled={sending} onClick={() => { clearError(); setAsking("delete") }}>Delete</button>
                             </div>
                         </div>
                     ) : (<></>)

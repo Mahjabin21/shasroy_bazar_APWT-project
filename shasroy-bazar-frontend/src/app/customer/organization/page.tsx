@@ -1,4 +1,5 @@
 "use client"
+
 import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
@@ -6,6 +7,10 @@ import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
 import { Organization } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import SubmitButton from "@/components/SubmitButton"
+import { useToast } from "@/components/Toast"
+import useSend from "@/hooks/useSend"
 
 export type FormData = {
     org_name: string,
@@ -23,33 +28,33 @@ export type ErrorData =
 
 export default function OrganizationPage() {
 
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
     let [organization, setOrganization] = useState<Organization | null>(null)
-    let [loaded, setLoaded] = useState<boolean>(false)
+    let [loading, setLoading] = useState<boolean>(true)
+    let [loadError, setLoadError] = useState<string>("")
     let [reload, setReload] = useState<number>(0)
 
     let [formData, setFormData] = useState<FormData>({ org_name: "", contact_person: "", contact_phone: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
-    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
+            setLoading(true)
+            setLoadError("")
+
+            // not with useFetch, because here a 404 is an answer: no organisation yet
             try {
                 const res = await axios.get<Organization>(API_URL + "/organizations/my", authHeader())
                 setOrganization(res.data)
             }
             catch (err) {
-                if (isNotFound(err)) {
-                    setOrganization(null)
-                }
-                else {
-                    setError(getErrorMessage(err))
-                }
+                setOrganization(null)
+                setLoadError((isNotFound(err)) ? "" : getErrorMessage(err))
             }
-            finally {
-                setLoaded(true)
-            }
+
+            setLoading(false)
         }
 
         loadData()
@@ -60,7 +65,7 @@ export default function OrganizationPage() {
         const errorObj: ErrorData = {}
 
         if (formData.org_name.trim().length < 3) {
-            errorObj.org_name = "Organization name must be at least 3 characters"
+            errorObj.org_name = "Organisation name must be at least 3 characters"
         }
 
         if (formData.contact_person.trim().length < 3) {
@@ -77,88 +82,73 @@ export default function OrganizationPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-        setSending(true)
+        clearError()
 
-        try {
-            await axios.post(API_URL + "/organizations/create-organization", {
-                org_name: formData.org_name.trim(),
-                contact_person: formData.contact_person.trim(),
-                contact_phone: formData.contact_phone,
-            }, authHeader())
+        if (!Validate()) {
+            return
+        }
 
-            setSuccess("Application submitted. An administrator will verify your organization.")
+        const ok = await send(() => axios.post(API_URL + "/organizations/create-organization", {
+            org_name: formData.org_name.trim(),
+            contact_person: formData.contact_person.trim(),
+            contact_phone: formData.contact_phone,
+        }, authHeader()))
+
+        if (ok) {
+            showToast("Application submitted. An administrator will verify your organisation.")
             setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
         }
     }
 
 
     return (
         <div className="max-w-2xl">
-            <Message success={success} error={error} />
-
             {
-                (!loaded) ? (<p>Loading...</p>) : (organization) ? (
-                    <div className="card p-6">
-                        <div className="flex justify-between items-center mb-2">
-                            <p className="text-lg font-semibold">{organization.org_name}</p>
+                (loading || loadError) ? (
+                    <div className="card"><ListState loading={loading} error={loadError} count={0} emptyText="" onRetry={() => setReload(reload + 1)} /></div>
+                ) : (organization) ? (
+                    <div className="card p-5 sm:p-6">
+                        <div className="flex justify-between items-start gap-3 mb-2">
+                            <p className="text-lg font-semibold min-w-0 break-words">{organization.org_name}</p>
                             <StatusBadge status={organization.organization_status} />
                         </div>
-                        <p className="text-sm">Contact: {organization.contact_person} · {organization.contact_phone}</p>
+                        <p className="text-sm break-words">Contact: {organization.contact_person} · {organization.contact_phone}</p>
                         {(organization.verified_at) ? (<p className="text-sm text-muted">Verified on {new Date(organization.verified_at).toLocaleDateString()}</p>) : (<></>)}
-                        {(organization.rejection_reason) ? (<p className="text-sm text-danger">Rejected: {organization.rejection_reason}</p>) : (<></>)}
+                        {(organization.rejection_reason) ? (<p className="text-sm text-danger break-words">Rejected: {organization.rejection_reason}</p>) : (<></>)}
 
                         {
                             (organization.organization_status == "verified") ? (
                                 <p className="mt-3"><Link href="/customer/advertisements" className="link">Create an advertising campaign →</Link></p>
                             ) : (organization.organization_status == "pending") ? (
-                                <p className="text-sm text-muted mt-3">Waiting for an administrator to verify your organization.</p>
+                                <p className="text-sm text-muted mt-3">Waiting for an administrator to verify your organisation.</p>
                             ) : (<></>)
                         }
                     </div>
                 ) : (
-                    <form className="card p-6" onSubmit={(e) => {
-                        e.preventDefault()
-
-                        if (!sending && Validate()) {
-                            sendData()
-                        }
-
-                    }}>
+                    <form className="card p-5 sm:p-6" onSubmit={(e) => { e.preventDefault(); sendData() }}>
                         <h2 className="text-xl font-bold mb-3">Apply for an organisation account</h2>
 
-                        <label className="label">Organisation name</label>
-                        <input className="input w-full" type="text" value={formData.org_name} onChange={(e) => {
+                        <Message error={error} />
+
+                        <label className="label" htmlFor="org_name">Organisation name</label>
+                        <input id="org_name" maxLength={100} className="input w-full" type="text" value={formData.org_name} onChange={(e) => {
                             setFormData({ ...formData, org_name: e.target.value })
                         }}></input>
-                        <span className="error-text">
-                            {(errorData.org_name) ? (<p>{errorData.org_name}</p>) : (<p></p>)}
-                        </span>
+                        <span className="error-text" role="alert">{errorData.org_name}</span>
 
-                        <label className="label mt-3">Contact person</label>
-                        <input className="input w-full" type="text" value={formData.contact_person} onChange={(e) => {
+                        <label className="label mt-3" htmlFor="contact_person">Contact person</label>
+                        <input id="contact_person" maxLength={100} className="input w-full" type="text" value={formData.contact_person} onChange={(e) => {
                             setFormData({ ...formData, contact_person: e.target.value })
                         }}></input>
-                        <span className="error-text">
-                            {(errorData.contact_person) ? (<p>{errorData.contact_person}</p>) : (<p></p>)}
-                        </span>
+                        <span className="error-text" role="alert">{errorData.contact_person}</span>
 
-                        <label className="label mt-3">Contact phone</label>
-                        <input className="input w-full" type="text" placeholder="01XXXXXXXXX" value={formData.contact_phone} onChange={(e) => {
+                        <label className="label mt-3" htmlFor="contact_phone">Contact phone</label>
+                        <input id="contact_phone" maxLength={11} className="input w-full" type="text" placeholder="01XXXXXXXXX" value={formData.contact_phone} onChange={(e) => {
                             setFormData({ ...formData, contact_phone: e.target.value })
                         }}></input>
-                        <span className="error-text">
-                            {(errorData.contact_phone) ? (<p>{errorData.contact_phone}</p>) : (<p></p>)}
-                        </span>
+                        <span className="error-text" role="alert">{errorData.contact_phone}</span>
 
-                        <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Submit application"}></input>
+                        <div className="mt-4"><SubmitButton text="Submit application" sending={sending} sendingText="Sending..." /></div>
                     </form>
                 )
             }

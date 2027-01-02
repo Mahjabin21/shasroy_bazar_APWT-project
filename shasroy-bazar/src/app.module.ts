@@ -35,6 +35,7 @@ import { AdvertisingRevenueModule } from './advertising-revenue/advertising-reve
 import { ComplaintsModule } from './complaints/complaints.module.js';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PricingModule } from './pricing/pricing.module.js';
+import { ActionLogModule } from './action-log/action-log.module.js';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { PricingModule } from './pricing/pricing.module.js';
     DonationsModule,
     ComplaintsModule,
     PricingModule,
+    ActionLogModule,
   ],
   controllers: [AppController],
   providers: [AppService],

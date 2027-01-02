@@ -45,6 +45,7 @@ import {
   addItemNames,
 } from './order-helpers.js';
 import { openStore } from '../common/open-store.js';
+import { todayInDhaka } from '../common/today.js';
 
 // FR-45: statuses a merchant may move an order to, by current status.
 // 'Confirmed' is only set by a verified payment; 'Picked Up' only by the
@@ -201,7 +202,7 @@ export class OrdersService {
           }
 
           // Check product expiry date.
-          const today = new Date().toISOString().slice(0, 10);
+          const today = todayInDhaka();
 
           if (product.expiryDate < today) {
             throw new BadRequestException(

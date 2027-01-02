@@ -1,4 +1,6 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import usePages from "@/hooks/usePages"
 import { useEffect, useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
@@ -47,7 +49,9 @@ export default function AdminPricingPage() {
     let [error, setError] = useState<string>("")
     let [sending, setSending] = useState<boolean>(false)
 
+    const [loading, setLoading] = useState(true)
     useEffect(() => {
+        let active = true
         async function loadData() {
             try {
                 const r = await axios.get<{ defaultPercentWhenNoRule: number, rules: DiscountRule[] }>(API_URL + "/pricing/discount-rules", authHeader())
@@ -59,7 +63,8 @@ export default function AdminPricingPage() {
             }
         }
 
-        loadData()
+        void loadData().finally(() => { if (active) setLoading(false) })
+        return () => { active = false }
     }, [reload])
 
     // fills in the price form and moves to it
@@ -104,8 +109,12 @@ export default function AdminPricingPage() {
     }
 
 
+    const pager = usePages(rules, 10)
+
     return (
         <div>
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            {loading && <p role="status">Loading...</p>}
             <p className="text-muted mb-6">
                 System price = market price − discount. The price printed on the pack (MRP) is used first, then the market price below.
                 Without a price the listing waits. Merchants cannot set their own selling price.
@@ -139,7 +148,7 @@ export default function AdminPricingPage() {
                             <thead><tr><th className="py-1">Category</th><th className="text-right">Discount</th></tr></thead>
                             <tbody>
                                 {
-                                    rules.map((r) => (
+                                    pager.shown.map((r) => (
                                         <tr key={r.ruleId}>
                                             <td className="py-1">{r.category ?? "all categories"}</td><td className="text-right">{Number(r.discountPercent)}%</td>
                                         </tr>
