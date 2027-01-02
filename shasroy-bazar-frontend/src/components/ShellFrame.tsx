@@ -142,10 +142,10 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
 
                         <div className="flex items-center justify-end gap-1 sm:gap-2">
                             <ThemeButton />
-                            <Link href="/notifications" aria-label={unread + " unread notifications"} title="Notifications" className="relative size-11 rounded-lg flex items-center justify-center hover:bg-mint-soft">
-                                <Icon name="bell" size={23} />
-                                {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-5 h-5 px-1 rounded-full bg-gold text-on-gold text-xs font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
-                            </Link>
+                           <Link href="/notifications" aria-label={unread + " unread notifications"} title="Notifications" className="relative size-11 max-sm:shrink-0 max-sm:flex-col-reverse max-sm:gap-0.5 rounded-lg flex items-center justify-center hover:bg-mint-soft">
+    <Icon name="bell" size={23} />
+    {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-5 h-5 max-sm:static max-sm:h-4 px-1 rounded-full bg-gold text-on-gold text-xs font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
+</Link>
                             <Link href={(role == "admin") ? "/admin" : "/merchant/profile"} className="flex items-center gap-2 h-11 px-1 sm:px-2 rounded-lg hover:bg-mint-soft">
                                 <Initials name={name} round />
                                 <span className="hidden lg:block leading-tight text-left">
