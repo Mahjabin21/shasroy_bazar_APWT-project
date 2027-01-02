@@ -70,6 +70,8 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
     let [errorData, setErrorData] = useState<ErrorData>({})
     // true shows the PIN as plain text, so the user can check what they typed (S17)
     let [showPin, setShowPin] = useState<boolean>(false)
+    // the Confirm PIN box has its own eye, so each box is shown or hidden by itself (S17)
+    let [showConfirmPin, setShowConfirmPin] = useState<boolean>(false)
     // filled after the first step: the page then asks for the code
     let [sent, setSent] = useState<CodeSentData>()
     let [done, setDone] = useState<boolean>(false)
@@ -215,12 +217,12 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
 
                                     <label className="label mt-5" htmlFor="confirmPin">New {pinName} again</label>
                                     <div className="relative">
-                                        <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
+                                        <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showConfirmPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
                                             setFormData({ ...formData, confirmPin: e.target.value })
                                         }}></input>
-                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
-                                            setShowPin(!showPin)
-                                        }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
+                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showConfirmPin) ? "Hide PIN" : "Show PIN"} title={(showConfirmPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                            setShowConfirmPin(!showConfirmPin)
+                                        }}><Icon name={(showConfirmPin) ? "eyeOff" : "eye"} /></button>
                                     </div>
                                     <span className="error-text">{errorData.confirmPin}</span>
 
