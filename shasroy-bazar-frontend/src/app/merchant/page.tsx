@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import useFetch from "@/hooks/useFetch"
 import { Merchant, Order, Product } from "@/lib/types"
@@ -8,10 +9,12 @@ import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
 import DashboardBars from "@/components/DashboardBars"
 import { stockCounts } from "@/lib/dashboardData"
-import SalesChart from "@/components/SalesChart"
 import DaysLeft from "@/components/DaysLeft"
 import ListState from "@/components/ListState"
 import { daysLeft } from "@/lib/dates"
+
+// lower on the page, so its code is loaded after the rest. The empty box keeps the place of the chart
+const SalesChart = dynamic(() => import("@/components/SalesChart"), { loading: () => <div className="h-62"></div> })
 
 
 export default function MerchantDashboard() {

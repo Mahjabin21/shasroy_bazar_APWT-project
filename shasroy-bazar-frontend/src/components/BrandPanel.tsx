@@ -7,7 +7,7 @@ export default function BrandPanel() {
     return (
         <aside className="hidden lg:flex flex-col rounded-2xl bg-band text-white px-11 py-10">
             <div className="self-start rounded-xl bg-surface px-4 py-2.5">
-                <Logo width={250} height={75} className="w-[230px] h-auto" priority />
+                <Logo width={250} height={75} className="w-[230px] h-auto" important />
             </div>
 
             <p className="mt-10 font-serif text-5xl font-bold leading-[1.1]">Shop smart.</p>

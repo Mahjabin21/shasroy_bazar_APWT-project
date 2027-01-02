@@ -9,6 +9,7 @@ import useSend from "@/hooks/useSend"
 import useCountdown from "@/hooks/useCountdown"
 import Message from "@/components/Message"
 import SubmitButton from "@/components/SubmitButton"
+import PageTitle from "@/components/PageTitle"
 import LogoHeader from "@/components/LogoHeader"
 
 export type FormData = {
@@ -39,9 +40,12 @@ type CodeSentData = {
 // The login page opens this page with ?as=merchant for the merchant PIN
 export default function ForgotPinPage() {
     return (
-        <Suspense>
-            <ForgotPinStart />
-        </Suspense>
+        <>
+            <PageTitle name="Forgot PIN" />
+            <Suspense>
+                <ForgotPinStart />
+            </Suspense>
+        </>
     )
 }
 

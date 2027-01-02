@@ -9,6 +9,7 @@ import { checkNewPin, pinHint } from "@/lib/pinRules"
 import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
 import SubmitButton from "@/components/SubmitButton"
+import PageTitle from "@/components/PageTitle"
 import BrandPanel from "@/components/BrandPanel"
 import { useToast } from "@/components/Toast"
 import VerifyEmail, { type CodeSentData } from "./VerifyEmail"
@@ -137,6 +138,7 @@ export default function RegisterPage() {
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] grid grid-cols-1 lg:grid-cols-[43fr_57fr] gap-4 p-4 bg-cream">
+            <PageTitle name="Create account" />
             <BrandPanel />
 
             <main className="flex flex-col rounded-3xl bg-surface p-6 sm:px-12 sm:py-10">

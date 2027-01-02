@@ -89,7 +89,6 @@ export default function MerchantBundlesPage() {
     return (
         <div>
             <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
-            {(list.loading || catalog.loading) && <p role="status">Loading bundles...</p>}
             <Message error={list.error || catalog.error} />
             {confirm && <ConfirmModal title={"Delete " + confirm.bundleName + "?"} confirmText="Delete" sending={sending}
                 onClose={() => setConfirm(null)} error={sendError}
@@ -111,12 +110,14 @@ export default function MerchantBundlesPage() {
             <Message success={success} error={error || sendError} />
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6 items-start">
-                <div>
+                {/* as high as the screen while loading, so the form below does not jump */}
+                <div className={(list.loading && !list.data) ? "min-h-screen" : ""}>
                     <div className="flex flex-wrap items-center gap-3 mb-5">
                         <h2 className="text-2xl font-bold mr-auto">Your bundles <span className="text-base font-normal text-muted">({bundles.length})</span></h2>
                         <Tabs options={["All", "Active", "Paused"]} value={tab} onChange={setTab} />
                     </div>
 
+                    {(list.loading || catalog.loading) && <p role="status">Loading bundles...</p>}
                     {(!list.loading && !list.error && shown.length == 0) ? (<p className="text-muted">No bundles here.</p>) : (<></>)}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -127,7 +128,7 @@ export default function MerchantBundlesPage() {
                                         {
                                             ((b.items ?? []).length == 0) ? (<span className="text-muted">Empty bundle</span>) : (
                                                 (b.items ?? []).slice(0, 4).map((item) => (
-                                                    <ProductImage key={item.listingId} name={item.product.productName} category={item.product.category} url={item.product.productPhotoUrl} className="size-14 bg-surface" />
+                                                    <ProductImage key={item.listingId} name={item.product.productName} category={item.product.category} url={item.product.productPhotoUrl} sizes="56px" className="size-14 bg-surface" />
                                                 ))
                                             )
                                         }

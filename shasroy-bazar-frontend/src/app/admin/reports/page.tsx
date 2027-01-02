@@ -39,22 +39,21 @@ async function Reports() {
     let error: string = ""
 
     try {
-        const response = await axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token))
+        // all six requests start together: the page waits for the slowest one, not for the sum
+        const [response, o, pay, z, org, a] = await Promise.all([
+            axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token)),
+            axios.get<Order[]>(API_URL + "/orders", authHeader(token)),
+            axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } }),
+            axios.get<Zone[]>(API_URL + "/service-zones", authHeader(token)),
+            axios.get<Organization[]>(API_URL + "/organizations", authHeader(token)),
+            axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token)),
+        ])
+
         report = response.data
-
-        const o = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = o.data
-
-        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
         payments = pay.data.payments
-
-        const z = await axios.get<Zone[]>(API_URL + "/service-zones", authHeader(token))
         zones = z.data
-
-        const org = await axios.get<Organization[]>(API_URL + "/organizations", authHeader(token))
         organizations = org.data
-
-        const a = await axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token))
         ads = a.data
     }
     catch (err) {

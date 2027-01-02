@@ -189,3 +189,34 @@ a Cloudinary upload. Only the returned URL is saved through the existing product
 An edit can keep the old URL. Uploaded photos are accessible by URL. Upload product labels only.
 Abandoned or replaced images remain in the expiry folder. Review unused assets and set storage
 alerts and request limits before public use. Existing product API clients can still submit URLs.
+
+## 14. Optimization
+
+| What | How |
+| --- | --- |
+| Requests start together | The customer home page and the admin dashboard, reports and expiry pages no longer wait for one answer before asking for the next |
+| Photos in the right size | `ProductImage` uses `next/image`. Give `sizes` (how wide the photo is on the page), so a small place gets a small copy. Only the visible logo and banner are downloaded |
+| Caching | Our own photos and logos are kept for a day (`images.minimumCacheTTL` in `next.config.ts`). Pages and API answers are never kept, because they can hold private data |
+| `next/dynamic` | The admin edit and revenue windows load when they are opened; the charts at the bottom of a page load after the rest |
+| No jumping | The merchant products and bundles lists keep their place while they load |
+| Browser tab titles | `PageTitle`. The two page frames use it with the menu name, so a new menu page gets its title by itself |
+
+Measured on 2 January 2027 with the production build on one computer, demo data, Chrome as a slow phone
+(1.6 Mbit/s, 150 ms delay, processor 4 times slower), middle value of 3 runs.
+
+| Page | Value | Before | After |
+| --- | --- | --- | --- |
+| Customer home | All data loaded | 4.2 s | 3.1 s |
+| Customer home | Largest part visible (LCP) | 2.9 s | 2.3 s |
+| Product page | All data loaded | 3.0 s | 2.5 s |
+| Merchant products | Images | 356 KB | 48 KB |
+| Merchant products | Layout shift (CLS, good is below 0.1) | 0.33 | 0.09 |
+| Merchant bundles | Layout shift (CLS) | 0.25 | 0.03 |
+| Admin dashboard | Complete, backend 150 ms away (added delay) | 1.33 s | 0.25 s |
+| Admin reports | Complete, backend 150 ms away (added delay) | 1.01 s | 0.22 s |
+| Home page | Lighthouse performance / accessibility | 95 / 98 | 96 / 100 |
+| Login | Lighthouse performance / accessibility | 97 / 100 | 100 / 100 |
+
+Not better: the JavaScript per page is about the same (190 to 240 KB), because most of it is React, Next.js and axios.
+On merchant bundles the largest part is visible later (0.8 s before, 1.7 s after), because the list now keeps its
+place and the form below it is no longer the first thing on a phone screen.

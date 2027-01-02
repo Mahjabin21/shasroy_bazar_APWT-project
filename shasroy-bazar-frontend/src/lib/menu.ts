@@ -107,3 +107,20 @@ export const customerSections: MenuSection[] = [
     { title: "My account", items: pick([...userMenu, ...accountMenu], ["/customer/zone", "/customer/ekyc"]) },
     { title: "Help", items: pick(userMenu, ["/complaints"]) },
 ]
+
+
+// The name in the browser tab: "Cart", or "My Orders #12" for the page of one item
+export function pageName(item: MenuItem | undefined, pathname: string): string {
+
+    if (pathname == "/customer/checkout") {
+        return "Checkout"
+    }
+
+    const id = pathname.match(/\/(\d+)/)
+
+    if (pathname.endsWith("/pay")) {
+        return "Pay for order" + ((id) ? " #" + id[1] : "")
+    }
+
+    return (item?.label ?? "Page") + ((id) ? " #" + id[1] : "")
+}
