@@ -146,7 +146,7 @@ export default function RegisterPage() {
             <PageTitle name="Create account" />
             <BrandPanel />
 
-            <main className="flex flex-col rounded-3xl bg-surface p-6 sm:px-12 sm:py-10">
+            <main className="glass-card flex flex-col p-6 sm:px-12 sm:py-10">
                 <Logo width={200} height={60} className="lg:hidden w-[200px] h-auto" />
                 <p className="self-end text-xs font-bold tracking-wide text-muted">CUSTOMER</p>
                 <div className="w-full max-w-[560px] m-auto py-6">
