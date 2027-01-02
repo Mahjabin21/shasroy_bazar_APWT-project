@@ -3,6 +3,7 @@
 import { useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader } from "@/lib/api"
+import { RefundNoteForm, refundNoteRules } from "@/lib/formRules"
 import { Refund } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
@@ -19,6 +20,7 @@ export default function AdminRefundsPage() {
     const { sending, error, send, clearError } = useSend()
 
     let [notes, setNotes] = useState<Record<number, string>>({})
+    let [noteError, setNoteError] = useState<string>("")
 
     // the refund and the action, while the page asks if the admin is sure
     let [asking, setAsking] = useState<{ refund: Refund, action: "reject" | "complete" } | null>(null)
@@ -26,7 +28,23 @@ export default function AdminRefundsPage() {
     const list = useFetch<Refund[]>("/refunds")
     const refunds = list.data ?? []
 
+    function Validate(noteForm: RefundNoteForm): boolean {
+        const result = refundNoteRules.safeParse(noteForm)
+
+        setNoteError(result.error?.issues[0].message ?? "")
+        return result.success
+    }
+
+    function closeErrors() {
+        setNoteError("")
+        clearError()
+    }
+
     async function process(refundId: number, action: "approve" | "reject" | "complete", note: string) {
+        if (!Validate({ admin_note: note })) {
+            return
+        }
+
         const body = (note) ? { admin_note: note } : {}
         const ok = await send(() => axios.patch(API_URL + "/refunds/" + action + "/" + refundId, body, authHeader()))
 
@@ -45,23 +63,23 @@ export default function AdminRefundsPage() {
         <div>
             <p className="text-muted mb-6">Pending → Approved → Completed (money returned), or Pending → Rejected.</p>
 
-            <Message error={(asking) ? "" : error} />
+            <Message error={(asking) ? "" : noteError || error} />
 
             {
                 (asking && asking.action == "reject") ? (
                     <ConfirmModal title={"Reject refund #" + asking.refund.refund_id + "?"} text="The customer sees your reason. This cannot be undone."
-                        confirmText="Reject refund" askReason sending={sending} error={error}
+                        confirmText="Reject refund" askReason sending={sending} error={noteError || error}
                         onConfirm={(reason) => process(asking.refund.refund_id, "reject", reason)}
-                        onClose={() => { setAsking(null); clearError() }} />
+                        onClose={() => { setAsking(null); closeErrors() }} />
                 ) : (<></>)
             }
 
             {
                 (asking && asking.action == "complete") ? (
                     <ConfirmModal title={"Tk " + asking.refund.refund_amount + " returned for refund #" + asking.refund.refund_id + "?"} text="Confirm only after the customer has the money back. The payment is marked as refunded. This cannot be undone."
-                        confirmText="Yes, money returned" sending={sending} error={error}
+                        confirmText="Yes, money returned" sending={sending} error={noteError || error}
                         onConfirm={() => process(asking.refund.refund_id, "complete", (notes[asking.refund.refund_id] ?? "").trim())}
-                        onClose={() => { setAsking(null); clearError() }} />
+                        onClose={() => { setAsking(null); closeErrors() }} />
                 ) : (<></>)
             }
 
@@ -92,10 +110,10 @@ export default function AdminRefundsPage() {
                                                 (r.refund_status == "Pending") ? (
                                                     <>
                                                         <button className="btn btn-primary" disabled={sending} onClick={() => process(r.refund_id, "approve", (notes[r.refund_id] ?? "").trim())}>Approve</button>
-                                                        <button className="btn btn-danger" disabled={sending} onClick={() => { clearError(); setAsking({ refund: r, action: "reject" }) }}>Reject</button>
+                                                        <button className="btn btn-danger" disabled={sending} onClick={() => { closeErrors(); setAsking({ refund: r, action: "reject" }) }}>Reject</button>
                                                     </>
                                                 ) : (
-                                                    <button className="btn btn-primary" disabled={sending} onClick={() => { clearError(); setAsking({ refund: r, action: "complete" }) }}>Mark money returned</button>
+                                                    <button className="btn btn-primary" disabled={sending} onClick={() => { closeErrors(); setAsking({ refund: r, action: "complete" }) }}>Mark money returned</button>
                                                 )
                                             }
                                         </div>

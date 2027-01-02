@@ -5,6 +5,7 @@ import axios from "axios"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
+import { LimitForm, limitRules } from "@/lib/formRules"
 import { PurchaseLimit, periodNames } from "@/lib/purchaseLimit"
 import { Product } from "@/lib/types"
 import Message from "@/components/Message"
@@ -14,11 +15,6 @@ import SubmitButton from "@/components/SubmitButton"
 import { useToast } from "@/components/Toast"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
-
-export type FormData = {
-    max_quantity: string,
-    period_type: string,
-}
 
 export type ErrorData = {
     max_quantity: string,
@@ -42,7 +38,7 @@ export default function LimitDetails() {
     let [tries, setTries] = useState<number>(0)
     let [removing, setRemoving] = useState<boolean>(false)
 
-    let [formData, setFormData] = useState<FormData>({ max_quantity: "", period_type: "daily" })
+    let [formData, setFormData] = useState<LimitForm>({ max_quantity: "", period_type: "daily" })
     let [errorData, setErrorData] = useState<ErrorData>({ max_quantity: "" })
 
     useEffect(() => {
@@ -68,14 +64,10 @@ export default function LimitDetails() {
     }, [listingId, tries])
 
     function Validate(): boolean {
-        let errors: ErrorData = { max_quantity: "" }
+        const result = limitRules.safeParse(formData)
 
-        if (!/^\d+$/.test(formData.max_quantity) || Number(formData.max_quantity) < 1) {
-            errors.max_quantity = "Write a whole number of at least 1"
-        }
-
-        setErrorData(errors)
-        return errors.max_quantity == ""
+        setErrorData({ max_quantity: result.error?.issues[0].message ?? "" })
+        return result.success
     }
 
     async function saveLimit() {
@@ -147,7 +139,7 @@ export default function LimitDetails() {
                                 </div>
                                 <div>
                                     <label className="label" htmlFor="period_type">Per</label>
-                                    <select className="input w-full" id="period_type" value={formData.period_type} onChange={(e) => setFormData({ ...formData, period_type: e.target.value })}>
+                                    <select className="input w-full" id="period_type" value={formData.period_type} onChange={(e) => setFormData({ ...formData, period_type: e.target.value as LimitForm["period_type"] })}>
                                         <option value="daily">day</option>
                                         <option value="weekly">week</option>
                                         <option value="monthly">month</option>

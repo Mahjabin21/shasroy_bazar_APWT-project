@@ -3,6 +3,7 @@ import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader } from "@/lib/api"
+import { ProductLimitForm, productLimitRules } from "@/lib/formRules"
 import { PurchaseLimit, periodNames } from "@/lib/purchaseLimit"
 import { ProductSearchResult } from "@/lib/types"
 import Message from "@/components/Message"
@@ -18,19 +19,13 @@ export type NamedLimit = PurchaseLimit & {
     product_name: string,
 }
 
-export type FormData = {
-    listing_id: number,
-    max_quantity: number,
-    period_type: string,
-}
-
 
 export default function PurchaseLimitsPage() {
 
     const showToast = useToast()
     const { sending, error: sendError, send, clearError } = useSend()
 
-    let [formData, setFormData] = useState<FormData>({ listing_id: 0, max_quantity: 5, period_type: "daily" })
+    let [formData, setFormData] = useState<ProductLimitForm>({ listing_id: 0, max_quantity: "5", period_type: "daily" })
     let [formError, setFormError] = useState<string>("")
     let [removing, setRemoving] = useState<NamedLimit | null>(null)
     let [search, setSearch] = useState<string>("")
@@ -47,19 +42,29 @@ export default function PurchaseLimitsPage() {
     // a search can hide the chosen product: then nothing is chosen
     const chosen = products.find((p) => p.listingId == formData.listing_id)
 
+    function Validate(): boolean {
+        const result = productLimitRules.safeParse({ ...formData, listing_id: chosen?.listingId ?? 0 })
+
+        // the form is one row, so every message goes in the box above it
+        setFormError(result.error?.issues.map((i) => i.message).join(". ") ?? "")
+        return result.success
+    }
+
     async function setLimit() {
-        setFormError("")
         clearError()
 
-        if (chosen == undefined || !Number.isInteger(formData.max_quantity) || formData.max_quantity < 1) {
-            setFormError("Choose a product and a whole-number limit of at least 1.")
+        if (!Validate()) {
             return
         }
 
-        const ok = await send(() => axios.post(API_URL + "/purchase-limits/set-limit", formData, authHeader()))
+        const ok = await send(() => axios.post(API_URL + "/purchase-limits/set-limit", {
+            listing_id: formData.listing_id,
+            max_quantity: Number(formData.max_quantity),
+            period_type: formData.period_type,
+        }, authHeader()))
 
         if (ok) {
-            showToast("Limit saved for " + chosen.productName + ".")
+            showToast("Limit saved for " + chosen?.productName + ".")
             list.reload()
         }
     }
@@ -101,9 +106,9 @@ export default function PurchaseLimitsPage() {
                     }
                 </select>
                 <span>max</span>
-                <input className="input w-24" type="number" min="1" aria-label="Largest quantity" value={formData.max_quantity || ""} onChange={(e) => setFormData({ ...formData, max_quantity: Number(e.target.value) })}></input>
+                <input className="input w-24" type="number" min="1" aria-label="Largest quantity" value={formData.max_quantity} onChange={(e) => setFormData({ ...formData, max_quantity: e.target.value })}></input>
                 <span>per</span>
-                <select className="input" aria-label="Period" value={formData.period_type} onChange={(e) => setFormData({ ...formData, period_type: e.target.value })}>
+                <select className="input" aria-label="Period" value={formData.period_type} onChange={(e) => setFormData({ ...formData, period_type: e.target.value as ProductLimitForm["period_type"] })}>
                     <option value="daily">day</option>
                     <option value="weekly">week</option>
                     <option value="monthly">month</option>
