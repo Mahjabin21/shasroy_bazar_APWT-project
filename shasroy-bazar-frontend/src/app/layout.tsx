@@ -18,7 +18,7 @@ const frankRuhl = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Shasroy Bazar",
+  // no title here: every page has its own, see components/PageTitle.tsx
   description: "Zone-based surplus food and medicine marketplace",
 };
 

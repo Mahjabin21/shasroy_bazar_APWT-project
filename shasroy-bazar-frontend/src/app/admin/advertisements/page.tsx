@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import axios from "axios"
+import dynamic from "next/dynamic"
 import { API_URL, authHeader } from "@/lib/api"
 import { Advertisement } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
@@ -14,8 +15,10 @@ import ConfirmModal from "@/components/ConfirmModal"
 import { useToast } from "@/components/Toast"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
-import EditAdvertisement from "./EditAdvertisement"
-import RevenueDetails from "./RevenueDetails"
+
+// windows: their code is loaded when one is opened
+const EditAdvertisement = dynamic(() => import("./EditAdvertisement"))
+const RevenueDetails = dynamic(() => import("./RevenueDetails"))
 
 export type Review = {
     review_id: number,

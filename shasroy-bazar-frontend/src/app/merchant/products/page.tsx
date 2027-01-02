@@ -73,7 +73,8 @@ export default function MerchantProductsPage() {
             {target && <ConfirmModal title={"Remove " + target.productName + "?"} text="Customers will no longer see it." confirmText="Remove" error={removeError} sending={sending} onClose={() => setTarget(null)} onConfirm={() => removeProduct(target)} />}
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_400px] gap-6 items-start">
-                <div className="table-box">
+                {/* as high as the screen while loading, so the form below does not jump */}
+                <div className={"table-box" + ((loading && !data) ? " min-h-screen" : "")}>
                     <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                         <h2 className="text-xl font-bold mr-auto">All products ({products.length})</h2>
                         <Tabs options={["All", "Live", "In review", "Out of stock"]} value={tab} onChange={setTab} />

@@ -25,7 +25,7 @@ export default function ProductCard({ product, href }: ProductCardProps) {
         <div className="bg-surface border border-line rounded-xl p-3.5 flex flex-col hover:border-primary hover:shadow-md transition-shadow">
             <Link href={href} className="flex flex-col">
                 <span className="relative">
-                    <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="w-full h-36" />
+                    <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} sizes="(min-width: 1280px) 20vw, (min-width: 640px) 33vw, 90vw" className="w-full h-36" />
                     <span className="absolute left-0 top-0 leading-none"><DaysLeft expiryDate={product.expiryDate} /></span>
                 </span>
                 <span className="text-base font-bold leading-snug mt-3">{product.productName}</span>

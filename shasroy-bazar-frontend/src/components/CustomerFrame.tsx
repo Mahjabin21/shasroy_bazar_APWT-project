@@ -7,10 +7,11 @@ import Logo from "@/components/Logo"
 import { usePathname, useRouter } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import { getCart } from "@/lib/cart"
-import { accountMenu, customerSections, userMenu } from "@/lib/menu"
+import { accountMenu, customerSections, pageName, userMenu } from "@/lib/menu"
 import { MerchantApplication } from "@/lib/types"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import PageTitle from "./PageTitle"
 import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 
@@ -31,20 +32,32 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
 
     // refreshed on every page change, and when a page changes the cart, the zone or the notifications
     useEffect(() => {
-        async function loadData() {
-            setCartCount(getCart().length)
-
+        async function loadZone() {
             try {
                 const zone = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
                 const selected = zone.data.selectedZone
                 setZoneName((!selected) ? "Choose a zone" : (selected.zoneStatus == "active") ? selected.zoneName : selected.zoneName + " (closed)")
+            }
+            catch {
+                // the old zone name stays
+            }
+        }
 
+        async function loadUnread() {
+            try {
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)
             }
             catch {
                 setUnread(0)
             }
+        }
+
+        // both requests start together
+        function loadData() {
+            setCartCount(getCart().length)
+            loadZone()
+            loadUnread()
         }
 
         loadData()
@@ -108,6 +121,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
+            <PageTitle name={pageName(active, pathname)} />
 
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel="Customer" homeHref="/customer" sections={customerSections} activeHref={active?.href ?? ""}>
@@ -134,7 +148,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
                         </div>
 
                         <Link href="/customer" aria-label="Shasroy Bazar home">
-                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" priority />
+                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" important />
                         </Link>
 
                         <div className="flex items-center justify-end gap-1 sm:gap-2">

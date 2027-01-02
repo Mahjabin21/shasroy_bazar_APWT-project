@@ -60,29 +60,26 @@ async function Dashboard() {
     let error: string = ""
 
     try {
-        const r = await axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token))
+        // all eight requests start together: the page waits for the slowest one, not for the sum
+        const [r, m, e, o, a, all, pay, p] = await Promise.all([
+            axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token)),
+            axios.get<{ merchants: Merchant[] }>(API_URL + "/administrator/merchants/pending", authHeader(token)),
+            axios.get<{ applications: PendingEkyc[] }>(API_URL + "/administrator/ekyc/pending", authHeader(token)),
+            axios.get<Organization[]>(API_URL + "/organizations", authHeader(token)),
+            axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token)),
+            axios.get<Order[]>(API_URL + "/orders", authHeader(token)),
+            axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } }),
+            // the backend sends at most 100 products, so ask for the ones that expire first
+            axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100, sortBy: "expiryDate", sortOrder: "ASC" } }),
+        ])
+
         report = r.data
-
-        const m = await axios.get<{ merchants: Merchant[] }>(API_URL + "/administrator/merchants/pending", authHeader(token))
         merchants = m.data.merchants
-
-        const e = await axios.get<{ applications: PendingEkyc[] }>(API_URL + "/administrator/ekyc/pending", authHeader(token))
         ekyc = e.data.applications
-
-        const o = await axios.get<Organization[]>(API_URL + "/organizations", authHeader(token))
         organizations = o.data
-
-        const a = await axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token))
         ads = a.data
-
-        const all = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = all.data
-
-        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
         payments = pay.data.payments
-
-        // the backend sends at most 100 products, so ask for the ones that expire first
-        const p = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100, sortBy: "expiryDate", sortOrder: "ASC" } })
         products = p.data.items
         productCount = p.data.pagination.total
     }

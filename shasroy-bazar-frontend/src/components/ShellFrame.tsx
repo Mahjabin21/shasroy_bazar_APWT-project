@@ -6,9 +6,10 @@ import Link from "next/link"
 import Logo from "@/components/Logo"
 import { usePathname } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
-import { adminMenu, adminSections, merchantMenu, merchantSections, MenuItem, MenuSection } from "@/lib/menu"
+import { adminMenu, adminSections, MenuItem, MenuSection, merchantMenu, merchantSections, pageName } from "@/lib/menu"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import PageTitle from "./PageTitle"
 import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 import Initials from "./Initials"
@@ -31,22 +32,35 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
 
     // refreshed on every page change, and when a notification is read
     useEffect(() => {
-        async function loadData() {
+        async function loadUnread() {
             try {
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)
-
-                if (role == "merchant") {
-                    const zones = await axios.get<{ zones: { zoneName: string }[] }>(API_URL + "/merchants/zones", authHeader())
-                    setZoneName(zones.data.zones.map((z) => z.zoneName).join(", "))
-                }
-                else {
-                    setZoneName("All zones")
-                }
             }
             catch {
                 setUnread(0)
             }
+        }
+
+        async function loadZones() {
+            if (role != "merchant") {
+                setZoneName("All zones")
+                return
+            }
+
+            try {
+                const zones = await axios.get<{ zones: { zoneName: string }[] }>(API_URL + "/merchants/zones", authHeader())
+                setZoneName(zones.data.zones.map((z) => z.zoneName).join(", "))
+            }
+            catch {
+                // the old zone names stay
+            }
+        }
+
+        // both requests start together
+        function loadData() {
+            loadUnread()
+            loadZones()
         }
 
         loadData()
@@ -98,6 +112,7 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
+            <PageTitle name={pageName(current, pathname)} />
 
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel={panel} homeHref={home} sections={sections} activeHref={current?.href ?? ""}>
@@ -137,7 +152,7 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
                         </div>
 
                         <Link href={home} aria-label="Shasroy Bazar dashboard">
-                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" priority />
+                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" important />
                         </Link>
 
                         <div className="flex items-center justify-end gap-1 sm:gap-2">

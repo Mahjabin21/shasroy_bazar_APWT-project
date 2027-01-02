@@ -41,7 +41,7 @@ export default async function ProductDetailsPage({ params }: PageProps<"/custome
                     <>
                         <div className="grid grid-cols-1 lg:grid-cols-[45fr_55fr] gap-5 mt-4 items-start">
                             <div className="card p-5">
-                                <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="w-full aspect-4/3 bg-cream" />
+                                <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} sizes="(min-width: 1024px) 40vw, 90vw" className="w-full aspect-4/3 bg-cream" />
                                 <p className="font-semibold mt-3">{product.productName}</p>
                                 <div className="flex flex-wrap gap-4 mt-1">
                                     {(product.productPhotoUrl) ? (<a href={product.productPhotoUrl} target="_blank" className="link text-sm">Product photo</a>) : (<></>)}
