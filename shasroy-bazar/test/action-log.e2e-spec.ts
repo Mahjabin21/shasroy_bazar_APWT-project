@@ -93,8 +93,8 @@ describe('Admin action log (e2e)', () => {
           const handler = (metatype as { prototype: Record<string, object> }).prototype[name];
           const method = Reflect.getMetadata('method', handler) as RequestMethod | undefined;
           const roles = (Reflect.getMetadata('roles', handler) ?? Reflect.getMetadata('roles', metatype as object) ?? []) as string[];
-          // reading an own notification is not an action on the platform
-          if (method && method !== RequestMethod.GET && roles.includes('admin') && base !== 'notification') {
+          // GET is 0, so it counts as no method. Reading an own notification is not an action on the platform
+          if (method && roles.includes('admin') && base !== 'notification') {
             const path = Reflect.getMetadata('path', handler) as string;
             routes.push(`${RequestMethod[method]} /${base}/${path}`.replace(/\/+$/, ''));
           }
