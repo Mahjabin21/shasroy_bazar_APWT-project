@@ -1,11 +1,19 @@
 "use client"
+
 import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
+import { todayDate } from "@/lib/dates"
 import { Advertisement, Organization } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import ConfirmModal from "@/components/ConfirmModal"
+import SubmitButton from "@/components/SubmitButton"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 export type FormData = {
     campaign_name: string,
@@ -27,37 +35,41 @@ export type ErrorData =
 
 export default function AdvertisementsPage() {
 
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
     let [organization, setOrganization] = useState<Organization | null>(null)
-    let [ads, setAds] = useState<Advertisement[]>([])
-    let [loaded, setLoaded] = useState<boolean>(false)
+    let [loading, setLoading] = useState<boolean>(true)
+    let [loadError, setLoadError] = useState<string>("")
     let [reload, setReload] = useState<number>(0)
+
+    const verified = (organization?.organization_status == "verified")
+    const list = useFetch<Advertisement[]>((verified) ? "/advertisements/my" : null)
+    const ads = list.data ?? []
+
     let [payMethod, setPayMethod] = useState<string>("bKash")
+    // the campaign that the "pay" window asks about
+    let [paying, setPaying] = useState<Advertisement | null>(null)
 
     let [formData, setFormData] = useState<FormData>({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
-    let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
         async function loadData() {
-            try {
-                const org = await axios.get<Organization>(API_URL + "/organizations/my", authHeader())
-                setOrganization(org.data)
+            setLoading(true)
+            setLoadError("")
 
-                if (org.data.organization_status == "verified") {
-                    const res = await axios.get<Advertisement[]>(API_URL + "/advertisements/my", authHeader())
-                    setAds(res.data)
-                }
+            // not with useFetch, because here a 404 is an answer: no organisation yet
+            try {
+                const res = await axios.get<Organization>(API_URL + "/organizations/my", authHeader())
+                setOrganization(res.data)
             }
             catch (err) {
-                if (!isNotFound(err)) {
-                    setError(getErrorMessage(err))
-                }
+                setOrganization(null)
+                setLoadError((isNotFound(err)) ? "" : getErrorMessage(err))
             }
-            finally {
-                setLoaded(true)
-            }
+
+            setLoading(false)
         }
 
         loadData()
@@ -66,7 +78,7 @@ export default function AdvertisementsPage() {
     const Validate = () => {
 
         const errorObj: ErrorData = {}
-        const today = new Date().toISOString().slice(0, 10)
+        const today = todayDate()
 
         if (formData.campaign_name.trim().length < 3) {
             errorObj.campaign_name = "Campaign name must be at least 3 characters"
@@ -102,172 +114,147 @@ export default function AdvertisementsPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-        setSending(true)
+        clearError()
 
-        try {
-            await axios.post(API_URL + "/advertisements/create-advertisement", {
-                campaign_name: formData.campaign_name.trim(),
-                content_url: formData.content_url,
-                start_date: formData.start_date,
-                end_date: formData.end_date,
-                budget: Number(formData.budget),
-            }, authHeader())
-
-            setSuccess("Campaign created. Pay the budget to send it for review.")
-            setFormData({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: "" })
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
-        }
-    }
-
-    async function payForAd(adId: number) {
-        // a second click would try to pay the same campaign again
-        if (sending) {
+        if (!Validate()) {
             return
         }
 
-        setSuccess("")
-        setError("")
-        setSending(true)
+        const ok = await send(() => axios.post(API_URL + "/advertisements/create-advertisement", {
+            campaign_name: formData.campaign_name.trim(),
+            content_url: formData.content_url.trim(),
+            start_date: formData.start_date,
+            end_date: formData.end_date,
+            budget: Number(formData.budget),
+        }, authHeader()))
 
-        try {
-            const res = await axios.post<{ message: string }>(API_URL + "/advertisements/" + adId + "/simulate-payment", {
-                payment_method: payMethod,
-                simulation_result: "success",
-                idempotency_ref: crypto.randomUUID(),
-            }, authHeader())
-
-            setSuccess(res.data.message)
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
+        if (ok) {
+            showToast("Campaign created. Pay the budget to send it for review.")
+            setFormData({ campaign_name: "", content_url: "", start_date: "", end_date: "", budget: "" })
+            list.reload()
         }
     }
 
+    async function payForAd(ad: Advertisement) {
+        const ok = await send(() => axios.post(API_URL + "/advertisements/" + ad.ad_id + "/simulate-payment", {
+            payment_method: payMethod,
+            simulation_result: "success",
+            idempotency_ref: crypto.randomUUID(),
+        }, authHeader()))
 
-    if (loaded && (organization == null || organization.organization_status != "verified")) {
+        if (ok) {
+            setPaying(null)
+            showToast(ad.campaign_name + " is paid. An administrator will review it.")
+        }
+
+        // also after an error: it may be paid already in another tab
+        list.reload()
+    }
+
+
+    if (loading || loadError) {
         return (
-            <div className="max-w-2xl">
-                <Message error={error} />
-                <p className="bg-gold-tint border border-gold-line rounded-xl p-3">
-                    Only verified organisations can advertise. <Link href="/customer/organization" className="underline">
-                        {(organization) ? "Check your organisation status" : "Register your organisation"}
-                    </Link> first.
-                </p>
-            </div>
+            <div className="card max-w-2xl"><ListState loading={loading} error={loadError} count={0} emptyText="" onRetry={() => setReload(reload + 1)} /></div>
+        )
+    }
+
+    if (!verified) {
+        return (
+            <p className="max-w-2xl bg-gold-tint border border-gold-line rounded-xl p-3">
+                Only verified organisations can advertise. <Link href="/customer/organization" className="underline">
+                    {(organization) ? "Check your organisation status" : "Register your organisation"}
+                </Link> first.
+            </p>
         )
     }
 
     return (
         <div>
-            <p className="text-muted mb-6">Campaigns for {organization?.org_name}. A campaign is reviewed by an administrator after its budget is paid.</p>
+            {
+                (paying) ? (
+                    <ConfirmModal title={"Pay for " + paying.campaign_name + "?"} text={"৳" + paying.budget + " with " + payMethod + ". The budget and dates cannot be changed after it."}
+                        confirmText={"Pay ৳" + paying.budget} good sending={sending} error={error}
+                        onConfirm={() => payForAd(paying)}
+                        onClose={() => { setPaying(null); clearError() }} />
+                ) : (<></>)
+            }
 
-            <Message success={success} error={error} />
+            <p className="text-muted mb-6 break-words">Campaigns for {organization?.org_name}. A campaign is reviewed by an administrator after its budget is paid.</p>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <form className="card p-6 h-fit" onSubmit={(e) => {
-                    e.preventDefault()
-
-                    if (!sending && Validate()) {
-                        sendData()
-                    }
-
-                }}>
+                <form className="card p-5 sm:p-6 h-fit" onSubmit={(e) => { e.preventDefault(); sendData() }}>
                     <h2 className="text-xl font-bold mb-3">New campaign</h2>
 
-                    <label className="label">Campaign name</label>
-                    <input className="input w-full" type="text" value={formData.campaign_name} onChange={(e) => {
+                    <Message error={(paying) ? "" : error} />
+
+                    <label className="label" htmlFor="campaign_name">Campaign name</label>
+                    <input id="campaign_name" maxLength={100} className="input w-full" type="text" value={formData.campaign_name} onChange={(e) => {
                         setFormData({ ...formData, campaign_name: e.target.value })
                     }}></input>
-                    <span className="error-text">
-                        {(errorData.campaign_name) ? (<p>{errorData.campaign_name}</p>) : (<p></p>)}
-                    </span>
+                    <span className="error-text" role="alert">{errorData.campaign_name}</span>
 
-                    <label className="label mt-3">Banner link</label>
-                    <input className="input w-full" type="text" placeholder="https://..." value={formData.content_url} onChange={(e) => {
+                    <label className="label mt-3" htmlFor="content_url">Banner link</label>
+                    <input id="content_url" maxLength={255} className="input w-full" type="text" placeholder="https://..." value={formData.content_url} onChange={(e) => {
                         setFormData({ ...formData, content_url: e.target.value })
                     }}></input>
-                    <span className="error-text">
-                        {(errorData.content_url) ? (<p>{errorData.content_url}</p>) : (<p></p>)}
-                    </span>
+                    <span className="error-text" role="alert">{errorData.content_url}</span>
 
-                    <label className="label mt-3">Start date</label>
-                    <input className="input w-full" type="date" value={formData.start_date} onChange={(e) => {
+                    <label className="label mt-3" htmlFor="start_date">Start date</label>
+                    <input id="start_date" className="input w-full" type="date" value={formData.start_date} onChange={(e) => {
                         setFormData({ ...formData, start_date: e.target.value })
                     }}></input>
-                    <span className="error-text">
-                        {(errorData.start_date) ? (<p>{errorData.start_date}</p>) : (<p></p>)}
-                    </span>
+                    <span className="error-text" role="alert">{errorData.start_date}</span>
 
-                    <label className="label mt-3">End date</label>
-                    <input className="input w-full" type="date" value={formData.end_date} onChange={(e) => {
+                    <label className="label mt-3" htmlFor="end_date">End date</label>
+                    <input id="end_date" className="input w-full" type="date" value={formData.end_date} onChange={(e) => {
                         setFormData({ ...formData, end_date: e.target.value })
                     }}></input>
-                    <span className="error-text">
-                        {(errorData.end_date) ? (<p>{errorData.end_date}</p>) : (<p></p>)}
-                    </span>
+                    <span className="error-text" role="alert">{errorData.end_date}</span>
 
-                    <label className="label mt-3">Budget (৳)</label>
-                    <input className="input w-full" type="number" min="0" step="any" placeholder="e.g. 500" value={formData.budget} onChange={(e) => {
+                    <label className="label mt-3" htmlFor="budget">Budget (৳)</label>
+                    <input id="budget" className="input w-full" type="number" min="0" step="any" placeholder="e.g. 500" value={formData.budget} onChange={(e) => {
                         setFormData({ ...formData, budget: e.target.value })
                     }}></input>
-                    <span className="error-text">
-                        {(errorData.budget) ? (<p>{errorData.budget}</p>) : (<p></p>)}
-                    </span>
+                    <span className="error-text" role="alert">{errorData.budget}</span>
 
-                    <input className="btn btn-primary mt-4" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Create campaign"}></input>
+                    <div className="mt-4"><SubmitButton text="Create campaign" sending={sending} sendingText="Sending..." /></div>
                 </form>
 
                 <div className="lg:col-span-2">
-                    <div className="flex items-center gap-2 mb-3">
-                        <h2 className="text-xl font-bold">My campaigns</h2>
-                        <span className="ml-auto text-sm">Pay with</span>
-                        <select className="input" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <div className="flex flex-wrap items-center gap-2 mb-3">
+                        <h2 className="text-xl font-bold mr-auto">My campaigns</h2>
+                        <label className="text-sm" htmlFor="pay_method">Pay with</label>
+                        <select id="pay_method" className="input" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                             <option>bKash</option>
                             <option>Nagad</option>
                             <option>Card</option>
                         </select>
                     </div>
 
-                    {
-                        (ads.length == 0) ? (<p className="text-muted">No campaigns yet.</p>) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {
-                                    ads.map((ad) => (
-                                        <div key={ad.ad_id} data-item={ad.ad_id} className="card p-5">
-                                            <div className="flex justify-between items-center">
-                                                <p className="font-bold">{ad.campaign_name}</p>
-                                                <StatusBadge status={ad.ad_status} />
-                                            </div>
-                                            <p className="text-sm text-muted">{ad.start_date.slice(0, 10)} to {ad.end_date.slice(0, 10)}</p>
-                                            <p className="text-sm text-muted">Budget: ৳{ad.budget}</p>
-                                            <a href={ad.content_url} target="_blank" rel="noopener noreferrer" className="link">View banner</a>
-                                            {(ad.review_reason) ? (<p className="text-sm text-muted">Review note: {ad.review_reason}</p>) : (<></>)}
+                    <ListState loading={list.loading} error={list.error} count={ads.length} emptyText="No campaigns yet." onRetry={list.reload} />
 
-                                            {
-                                                (ad.ad_status == "pending_payment") ? (
-                                                    <button className="btn btn-primary mt-2" disabled={sending} onClick={() => payForAd(ad.ad_id)}>
-                                                        Pay ৳{ad.budget}
-                                                    </button>
-                                                ) : (<></>)
-                                            }
-                                        </div>
-                                    ))
-                                }
-                            </div>
-                        )
-                    }
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {
+                            ads.map((ad) => (
+                                <div key={ad.ad_id} data-item={ad.ad_id} className="card p-5">
+                                    <div className="flex justify-between items-start gap-3">
+                                        <p className="font-bold min-w-0 break-words">{ad.campaign_name}</p>
+                                        <StatusBadge status={ad.ad_status} />
+                                    </div>
+                                    <p className="text-sm text-muted">{ad.start_date.slice(0, 10)} to {ad.end_date.slice(0, 10)}</p>
+                                    <p className="text-sm text-muted">Budget: ৳{ad.budget}</p>
+                                    <a href={ad.content_url} target="_blank" rel="noopener noreferrer" className="link">View banner</a>
+                                    {(ad.review_reason) ? (<p className="text-sm text-muted break-words">Review note: {ad.review_reason}</p>) : (<></>)}
+
+                                    {
+                                        (ad.ad_status == "pending_payment") ? (
+                                            <div className="mt-2"><button className="btn btn-primary" disabled={sending} onClick={() => { clearError(); setPaying(ad) }}>Pay ৳{ad.budget}</button></div>
+                                        ) : (<></>)
+                                    }
+                                </div>
+                            ))
+                        }
+                    </div>
                 </div>
             </div>
         </div>
