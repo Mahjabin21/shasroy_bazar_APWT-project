@@ -42,7 +42,7 @@ export default function MenuDrawer({ open, onClose, panel, homeHref, sections, a
                 </div>
 
                 <div className="mx-7 border-b border-line shrink-0">
-                    <p className="w-1/2 py-3 text-center text-[15px] font-semibold uppercase tracking-wide border-b-2 border-ink -mb-px">Menu</p>
+                    <p className="w-1/2 py-3 text-center text-base font-semibold uppercase tracking-wide border-b-2 border-ink -mb-px">Menu</p>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-7 py-2">

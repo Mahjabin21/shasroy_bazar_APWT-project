@@ -1,11 +1,15 @@
 "use client"
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { API_URL, getErrorMessage } from "@/lib/api"
+import { API_URL } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
+import useSend from "@/hooks/useSend"
+import useCountdown from "@/hooks/useCountdown"
 import Message from "@/components/Message"
+import SubmitButton from "@/components/SubmitButton"
+import PageTitle from "@/components/PageTitle"
 import LogoHeader from "@/components/LogoHeader"
 
 export type FormData = {
@@ -36,9 +40,12 @@ type CodeSentData = {
 // The login page opens this page with ?as=merchant for the merchant PIN
 export default function ForgotPinPage() {
     return (
-        <Suspense>
-            <ForgotPinStart />
-        </Suspense>
+        <>
+            <PageTitle name="Forgot PIN" />
+            <Suspense>
+                <ForgotPinStart />
+            </Suspense>
+        </>
     )
 }
 
@@ -62,34 +69,24 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
     let [errorData, setErrorData] = useState<ErrorData>({})
     // filled after the first step: the page then asks for the code
     let [sent, setSent] = useState<CodeSentData>()
-    let [waitSeconds, setWaitSeconds] = useState<number>(0)
-    let [busy, setBusy] = useState<boolean>(false)
     let [done, setDone] = useState<boolean>(false)
     let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    const { sending, error, send, clearError } = useSend()
 
-    // counts down to the moment a new code can be asked for
-    useEffect(() => {
-        if (waitSeconds <= 0) {
-            return
-        }
-
-        const timer = setTimeout(() => setWaitSeconds(waitSeconds - 1), 1000)
-        return () => clearTimeout(timer)
-    }, [waitSeconds])
+    // the moment a new code can be asked for
+    const wait = useCountdown()
 
     const askForCode = async () => {
         setSuccess("")
-        setError("")
+        clearError()
 
         if (!/^01\d{9}$/.test(formData.mobileNumber)) {
             setErrorData({ mobileNumber: "Enter an 11-digit Bangladeshi number starting with 01" })
             return
         }
         setErrorData({})
-        setBusy(true)
 
-        try {
+        await send(async () => {
             const res = await axios.post<CodeSentData>(API_URL + "/auth/forgot-pin", {
                 loginType: loginType,
                 mobileNumber: formData.mobileNumber,
@@ -99,14 +96,9 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                 setSuccess("If the number is right, a new code is on its way. The old one no longer works.")
             }
             setSent(res.data)
-            setWaitSeconds(res.data.resendInSeconds)
+            wait.start(res.data.resendInSeconds)
             setFormData({ ...formData, code: "" })
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setBusy(false)
+        })
     }
 
     const Validate = () => {
@@ -133,10 +125,8 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
 
     const savePin = async () => {
         setSuccess("")
-        setError("")
-        setBusy(true)
 
-        try {
+        await send(async () => {
             const res = await axios.post<{ message: string }>(API_URL + "/auth/reset-pin", {
                 resetId: sent?.resetId,
                 code: formData.code,
@@ -148,12 +138,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
             // Next.js keeps a visited page in memory, so the PIN and code are cleared
             setFormData({ mobileNumber: "", code: "", pin: "", confirmPin: "" })
             setSuccess(res.data.message)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setBusy(false)
+        })
     }
 
 
@@ -174,14 +159,12 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                             </>
                         ) : (!sent) ? (
                             <>
-                                <p className="text-[15px] text-muted mb-6">Enter your {(isMerchant) ? "store" : "mobile"} number. We send a code to the email {(isMerchant) ? "of the store owner" : "of your account"}.</p>
+                                <p className="text-base text-muted mb-6">Enter your {(isMerchant) ? "store" : "mobile"} number. We send a code to the email {(isMerchant) ? "of the store owner" : "of your account"}.</p>
 
                                 <form onSubmit={(e) => {
                                     e.preventDefault()
 
-                                    if (!busy) {
-                                        askForCode()
-                                    }
+                                    askForCode()
 
                                 }}>
                                     <label className="label" htmlFor="mobileNumber">{(isMerchant) ? "Store mobile number" : "Mobile number"}</label>
@@ -190,21 +173,21 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     }}></input>
                                     <span className="error-text">{errorData.mobileNumber}</span>
 
-                                    <input className="btn btn-primary mt-6 w-full" type="submit" disabled={busy} value={(busy) ? "Sending..." : "Send code"}></input>
+                                    <SubmitButton className="btn btn-primary mt-6 w-full" text="Send code" sending={sending} sendingText="Sending..." />
                                 </form>
 
                                 <Message error={error} />
                             </>
                         ) : (
                             <>
-                                <p className="text-[15px] text-muted mb-6">
+                                <p className="text-base text-muted mb-6">
                                     If <strong className="text-ink">{formData.mobileNumber}</strong> has an account with an email, we sent a {sent.codeLength}-digit code to that email. It works for {Math.round(sent.expiresInSeconds / 60)} minutes. If you cannot find it, look in your spam folder.
                                 </p>
 
                                 <form onSubmit={(e) => {
                                     e.preventDefault()
 
-                                    if (!busy && Validate()) {
+                                    if (Validate()) {
                                         savePin()
                                     }
 
@@ -219,7 +202,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     <input className="input w-full" type="password" id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                         setFormData({ ...formData, pin: e.target.value })
                                     }}></input>
-                                    <span className="text-[13px] text-muted">{pinHint}</span>
+                                    <span className="text-sm text-muted">{pinHint}</span>
                                     <span className="error-text">{errorData.pin}</span>
 
                                     <label className="label mt-5" htmlFor="confirmPin">New {pinName} again</label>
@@ -228,7 +211,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     }}></input>
                                     <span className="error-text">{errorData.confirmPin}</span>
 
-                                    <input className="btn btn-primary mt-6 w-full" type="submit" disabled={busy} value={(busy) ? "Saving..." : "Save new PIN"}></input>
+                                    <SubmitButton className="btn btn-primary mt-6 w-full" text="Save new PIN" sending={sending} />
                                 </form>
 
                                 <Message success={success} error={error} />
@@ -237,18 +220,18 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     <button type="button" className="link" onClick={() => {
                                         setSent(undefined)
                                         setSuccess("")
-                                        setError("")
+                                        clearError()
                                         setErrorData({})
                                     }}>Change the number</button>
                                     {
-                                        (waitSeconds > 0) ? (
-                                            <span className="text-muted">Send a new code in {waitSeconds} s</span>
+                                        (wait.seconds > 0) ? (
+                                            <span className="text-muted">Send a new code in {wait.seconds} s</span>
                                         ) : (
-                                            <button type="button" className="link" disabled={busy} onClick={askForCode}>Send a new code</button>
+                                            <button type="button" className="link" disabled={sending} onClick={askForCode}>Send a new code</button>
                                         )
                                     }
                                 </div>
-                                <p className="text-[13px] text-muted mt-5">No email in your account? Then no code can be sent. Please contact support.</p>
+                                <p className="text-sm text-muted mt-5">No email in your account? Then no code can be sent. Please contact support.</p>
                             </>
                         )
                     }

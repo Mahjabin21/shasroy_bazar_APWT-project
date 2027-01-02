@@ -1,14 +1,18 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { paymentMethods } from "@/lib/payment"
 import { Order } from "@/lib/types"
 import CheckoutSteps from "@/components/CheckoutSteps"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
+import SuccessModal from "@/components/SuccessModal"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 export type PayForm = {
     payment_method: string,
@@ -31,52 +35,50 @@ export default function PayOrder() {
 
     const router = useRouter()
     const params = useParams<{ id: string }>()
-    const orderId = params.id
+
+    // only a number goes to the backend: "/orders/my" is another route
+    const orderId = (/^\d+$/.test(params.id)) ? params.id : "0"
 
     // the method chosen at checkout comes in the address: ?method=bKash
     const searchParams = useSearchParams()
-    const method = searchParams.get("method") ?? "bKash"
+    const method = paymentMethods.find((m) => m.value == searchParams.get("method"))?.value ?? "bKash"
     const returnMessage = returnMessages[searchParams.get("payment") ?? ""] ?? ""
 
-    let [order, setOrder] = useState<Order | null>(null)
+    // the checkout page sends the customer here with ?placed=1
+    const justPlaced = (searchParams.get("placed") == "1")
+
+    const { sending, error: sendError, send } = useSend()
+
+    const main = useFetch<Order>("/orders/" + orderId)
+    const order = main.data
+
     let [payForm, setPayForm] = useState<PayForm>({ payment_method: method, simulation_result: "success" })
-    let [paying, setPaying] = useState<boolean>(false)
-    let [error, setError] = useState<string>(returnMessage)
+    let [note, setNote] = useState<string>(returnMessage)
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Order>(API_URL + "/orders/" + orderId, authHeader())
-                setOrder(res.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
+    // the buttons stay off while the next page opens, so nothing is paid twice
+    let [leaving, setLeaving] = useState<boolean>(false)
+    const paying = (sending || leaving)
 
-        loadData()
-    }, [orderId])
+    // take "placed" out of the address, so a refresh does not show the pop-up again
+    function closePopup() {
+        window.history.replaceState(null, "", "/customer/orders/" + orderId + "/pay?method=" + encodeURIComponent(method))
+    }
 
     async function payOnline() {
-        setError("")
-        setPaying(true)
+        setNote("")
 
-        try {
+        await send(async () => {
             const res = await axios.post<{ payment_url: string }>(API_URL + "/payments/orders/" + orderId + "/sslcommerz", {}, authHeader())
             // leave the shop and open the SSLCommerz page
+            setLeaving(true)
             window.location.href = res.data.payment_url
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-            setPaying(false)
-        }
+        })
     }
 
     async function pay() {
-        setError("")
-        setPaying(true)
+        setNote("")
 
-        try {
+        await send(async () => {
             const res = await axios.post<{ message: string, order_status: string }>(API_URL + "/payments/orders/" + orderId + "/simulate", {
                 payment_method: payForm.payment_method,
                 simulation_result: payForm.simulation_result,
@@ -86,21 +88,17 @@ export default function PayOrder() {
 
             if (res.data.order_status == "Confirmed") {
                 // paid: show the confirmation page
+                setLeaving(true)
                 router.replace("/customer/orders/" + orderId + "?paid=1")
                 return
             }
 
-            setError(res.data.message)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setPaying(false)
+            setNote(res.data.message)
+        })
     }
 
-    if (order == null) {
-        return (error) ? (<Message error={error} />) : (<p>Loading payment...</p>)
+    if (order == undefined) {
+        return (<ListState loading={main.loading} error={main.error} count={0} emptyText="This order was not found." onRetry={main.reload} />)
     }
 
     if (order.order_status != "Pending Payment") {
@@ -117,6 +115,20 @@ export default function PayOrder() {
 
     return (
         <div>
+            {
+                (justPlaced) ? (
+                    <SuccessModal title="Order placed!" text="Your items are reserved. Pay now to confirm the order." onClose={closePopup}
+                        rows={[
+                            { label: "Order number", value: "#" + order.order_id },
+                            { label: "Total to pay", value: "৳" + order.total_amount },
+                            ...((order.reservation_expires_at) ? [{ label: "Pay before", value: new Date(order.reservation_expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }] : []),
+                        ]}>
+                        <button className="btn btn-primary w-full" onClick={closePopup}>Continue to payment</button>
+                        <button className="btn btn-outline w-full" onClick={() => router.replace("/customer/orders/" + orderId)}>Pay later</button>
+                    </SuccessModal>
+                ) : (<></>)
+            }
+
             <CheckoutSteps current={2} />
 
             <div className="card max-w-[520px] mx-auto p-6 sm:p-8">
@@ -132,11 +144,11 @@ export default function PayOrder() {
                 }
 
                 <button className="btn btn-primary w-full" disabled={paying} onClick={payOnline}>Pay online with SSLCommerz</button>
-                <p className="text-center text-muted text-[13px] mt-2">Test mode: card, bKash or Nagad, no real money</p>
+                <p className="text-center text-muted text-sm mt-2">Test mode: card, bKash or Nagad, no real money</p>
 
-                <Message error={error} />
+                <Message error={note || sendError} />
 
-                <p className="text-center text-muted text-[13px] border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
+                <p className="text-center text-muted text-sm border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
 
                 <label className="label" htmlFor="payment_method">Pay with</label>
                 <select className="input w-full" id="payment_method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value })}>
@@ -152,7 +164,7 @@ export default function PayOrder() {
                 <button className="btn btn-outline w-full mt-5" disabled={paying} onClick={pay}>
                     {(paying) ? "Processing..." : "Pay ৳" + order.total_amount}
                 </button>
-                <Link href={"/customer/orders/" + orderId} className="block text-center link text-[13px] mt-4">Pay later</Link>
+                <Link href={"/customer/orders/" + orderId} className="block text-center link text-sm mt-4">Pay later</Link>
             </div>
         </div>
     )

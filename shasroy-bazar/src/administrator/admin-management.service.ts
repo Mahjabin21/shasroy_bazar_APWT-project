@@ -14,6 +14,7 @@ import {
   ProductListingStatus,
 } from '../products/entities/product.entity.js';
 import { PaymentEntity } from '../payment/entities/payment.entity.js';
+import { todayInDhaka } from '../common/today.js';
 
 // Administration and monitoring (FR-63 .. FR-68) added by the FR audit.
 // Kept separate from AdministratorService so existing code is unchanged.
@@ -193,15 +194,13 @@ export class AdminManagementService {
       );
     }
     if (newStatus === ProductListingStatus.ACTIVE) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (String(product.expiryDate) < today) {
+      if (String(product.expiryDate) < todayInDhaka()) {
         throw new BadRequestException('An expired listing cannot be restored');
       }
     }
     product.listingStatus = newStatus;
-    if (reason !== null) {
-      product.reviewReason = reason;
-    }
+    // a restored listing has no reason, so the old one goes away
+    product.reviewReason = reason;
     product.reviewedAt = new Date();
     await this.productRepository.save(product);
     await this.notificationService.notifyMerchant(
@@ -209,6 +208,7 @@ export class AdminManagementService {
       `LISTING_${newStatus}`,
       'Listing status changed',
       `Your listing "${product.productName}" is now ${newStatus}.${reason ? ' Reason: ' + reason : ''}`,
+      listingId,
     );
     return {
       message: `Listing ${listingId} is now ${newStatus}`,
@@ -307,7 +307,8 @@ export class AdminManagementService {
         const o = orderStats.find((s) => s.payment_method === method);
         const a = adStats.find((s) => s.payment_method === method);
         const total = (o?.total ?? 0) + (a?.total ?? 0);
-        const success = (o?.success ?? 0) + (a?.success ?? 0);
+        // a refunded payment went through first, so it is not a failure of the channel
+        const success = (o?.success ?? 0) + (o?.refunded ?? 0) + (a?.success ?? 0);
         // a payment that is still open is not a success or a failure yet
         const finished = total - (o?.pending ?? 0) - (o?.under_review ?? 0);
         const sslcommerzStatus = sslcommerzReady ? 'SANDBOX' : 'NOT SET UP';
@@ -337,9 +338,12 @@ export class AdminManagementService {
       SELECT COALESCE(SUM(amount) FILTER (WHERE payment_status = 'Success'), 0)::numeric(12,2) AS gross_sales,
              COALESCE(SUM(amount) FILTER (WHERE payment_status = 'Refunded'), 0)::numeric(12,2) AS refunded
       FROM "Payment"`);
+    // a bundle counts as the products inside it: 2 packs of milk and bread are 4 units
     const itemsCollected = await one(`
-      SELECT COALESCE(SUM(oi.quantity), 0)::int AS units
+      SELECT COALESCE(SUM(oi.quantity * COALESCE(b.units, 1)), 0)::int AS units
       FROM "Order_Item" oi JOIN "Order" o ON o.order_id = oi.order_id
+      LEFT JOIN (SELECT bundle_id, SUM(quantity) AS units FROM bundle_item GROUP BY bundle_id) b
+        ON b.bundle_id = oi.bundle_id
       WHERE o.order_status = 'Picked Up'`);
     const donated = await one(`
       SELECT COALESCE(SUM(quantity), 0)::numeric(12,2) AS units

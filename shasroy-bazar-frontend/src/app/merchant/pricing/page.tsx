@@ -1,41 +1,29 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import ListState from "@/components/ListState"
+import usePages from "@/hooks/usePages"
+import useFetch from "@/hooks/useFetch"
 
-import { useEffect, useState } from "react"
-import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
-import { percentOff } from "@/lib/prices"
+import { percentOff, salePrice } from "@/lib/prices"
 import StatCard from "@/components/StatCard"
-import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
 
 
 export default function MerchantPricingPage() {
 
-    let [products, setProducts] = useState<Product[]>([])
-    let [error, setError] = useState<string>("")
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data.filter((p) => p.listingStatus != "REMOVED"))
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [])
-
+    const list = useFetch<Product[]>("/products/my")
+    const products = (list.data ?? []).filter(p => p.listingStatus !== "REMOVED")
     const discounted = products.filter((p) => percentOff(p) > 0)
     const average = (discounted.length > 0) ? Math.round(discounted.reduce((sum, p) => sum + percentOff(p), 0) / discounted.length) : 0
 
 
+    const pager = usePages(products, 10)
+
     return (
         <div>
-            <Message error={error} />
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            {list.loading && <p role="status">Loading products...</p>}
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6 items-start">
                 <div>
@@ -53,19 +41,19 @@ export default function MerchantPricingPage() {
                             </thead>
                             <tbody>
                                 {
-                                    products.map((p) => (
+                                    pager.shown.map((p) => (
                                         <tr key={p.listingId}>
                                             <td><span className="flex items-center gap-2.5 font-semibold"><ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />{p.productName}</span></td>
                                             <td className={(percentOff(p) > 0) ? "text-muted line-through" : "text-muted"}>Tk {p.merchantOriginalPrice}</td>
                                             <td>{(percentOff(p) > 0) ? (<span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-2.5 py-1">{percentOff(p)}% OFF</span>) : (<span className="text-muted">No discount</span>)}</td>
-                                            <td className="font-semibold text-primary">Tk {p.systemPrice}</td>
+                                            <td className="font-semibold text-primary">{salePrice(p)}</td>
                                             <td className="text-muted">{p.unit}</td>
                                         </tr>
                                     ))
                                 }
                             </tbody>
                         </table>
-                        {(products.length == 0) ? (<p className="text-muted p-6">No products yet.</p>) : (<></>)}
+                        <ListState loading={list.loading} error={list.error} count={products.length} emptyText="No matching products." onRetry={list.reload} />
                     </div>
                 </div>
 
@@ -76,6 +64,7 @@ export default function MerchantPricingPage() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-1">Sale price</p>
                         <p className="font-semibold">Market reference price − platform discount</p>
                     </div>
+                    <p className="text-muted mt-3">The reference price is the price printed on the pack (MRP) when you sent it, or else a market price from the administrator. &quot;On hold&quot; means that no price was found yet. You get a notification when it has one.</p>
                     <p className="text-muted mt-3">Bundle prices are added up from the sale prices of their products.</p>
                 </div>
             </div>

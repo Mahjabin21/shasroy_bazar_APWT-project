@@ -11,6 +11,7 @@ import { Organization } from '../organizations/entities/organization.entity.js';
 import { Product } from '../products/entities/product.entity.js';
 import { MerchantDocument } from '../merchants/entities/merchant-document.entity.js';
 import { AdminManagementService } from './admin-management.service.js';
+import { FirstAdminService } from './first-admin.service.js';
 import { AdminManagementController } from './admin-management.controller.js';
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { AdminManagementController } from './admin-management.controller.js';
     NotificationModule,
   ],
   controllers: [AdministratorController, AdminManagementController],
-  providers: [AdministratorService, AdminManagementService],
+  providers: [AdministratorService, AdminManagementService, FirstAdminService],
   exports: [TypeOrmModule],
 })
 export class AdministratorModule {}

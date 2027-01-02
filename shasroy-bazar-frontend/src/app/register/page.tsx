@@ -2,11 +2,16 @@
 import { useState } from "react"
 import axios from "axios"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import Logo from "@/components/Logo"
-import { API_URL, getErrorMessage } from "@/lib/api"
+import { API_URL } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
+import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
+import SubmitButton from "@/components/SubmitButton"
+import PageTitle from "@/components/PageTitle"
 import BrandPanel from "@/components/BrandPanel"
+import { useToast } from "@/components/Toast"
 import VerifyEmail, { type CodeSentData } from "./VerifyEmail"
 
 export type FormData = {
@@ -33,6 +38,9 @@ export type ErrorData =
 
 export default function RegisterPage() {
 
+    const router = useRouter()
+    const showToast = useToast()
+
     let [formData, setFormData] = useState<FormData>({
         fullName: "",
         mobileNumber: "",
@@ -46,9 +54,7 @@ export default function RegisterPage() {
     let [errorData, setErrorData] = useState<ErrorData>({})
     // filled after the backend emails a code: the page then shows step 2
     let [sent, setSent] = useState<CodeSentData>()
-    let [busy, setBusy] = useState<boolean>(false)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    const { sending, error, send } = useSend()
 
     const Validate = () => {
 
@@ -106,11 +112,7 @@ export default function RegisterPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-        setBusy(true)
-
-        try {
+        await send(async () => {
             const res = await axios.post<CodeSentData>(API_URL + "/auth/register", {
                 fullName: formData.fullName.trim(),
                 mobileNumber: formData.mobileNumber,
@@ -121,23 +123,22 @@ export default function RegisterPage() {
             })
 
             setSent(res.data)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setBusy(false)
+        })
     }
 
-    const showAccountCreated = () => {
+    const goToLogin = () => {
+        showToast("Account created. Log in with your mobile number and PIN.")
+        router.push("/login")
+
+        // empty the form: Next.js keeps a visited page in memory
         setSent(undefined)
-        setSuccess("Account created. You can now log in with your mobile number and PIN.")
         setFormData({ fullName: "", mobileNumber: "", email: "", dateOfBirth: "", pin: "", confirmPin: "", termsConsent: false })
     }
 
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] grid grid-cols-1 lg:grid-cols-[43fr_57fr] gap-4 p-4 bg-cream">
+            <PageTitle name="Create account" />
             <BrandPanel />
 
             <main className="flex flex-col rounded-3xl bg-surface p-6 sm:px-12 sm:py-10">
@@ -146,7 +147,7 @@ export default function RegisterPage() {
                 <div className="w-full max-w-[560px] m-auto py-6">
                     {
                     (sent) ? (
-                    <VerifyEmail sent={sent} onVerified={showAccountCreated} onBack={() => setSent(undefined)} />
+                    <VerifyEmail sent={sent} onVerified={goToLogin} onBack={() => setSent(undefined)} />
                     ) : (
                     <div>
                         <h1 className="text-[32px] font-bold leading-tight">Create your account</h1>
@@ -198,7 +199,7 @@ export default function RegisterPage() {
                                 <input className="input w-full" type="password" id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                     setFormData({ ...formData, pin: e.target.value })
                                 }}></input>
-                                <span className="text-[13px] text-muted">{pinHint}</span>
+                                <span className="text-sm text-muted">{pinHint}</span>
                                 <span className="error-text">{errorData.pin}</span>
                             </div>
 
@@ -219,10 +220,10 @@ export default function RegisterPage() {
                             </label>
                             <span className="error-text">{errorData.termsConsent}</span>
 
-                            <input className="btn btn-primary mt-5 w-full" type="submit" disabled={busy} value="Continue"></input>
+                            <SubmitButton className="btn btn-primary mt-5 w-full" text="Continue" sending={sending} sendingText="Sending the code..." />
                         </form>
 
-                        <Message success={success} error={error} />
+                        <Message error={error} />
 
                         <p className="text-center text-muted mt-5">Already registered? <Link href="/login" className="link ml-1">Log in</Link></p>
                     </div>

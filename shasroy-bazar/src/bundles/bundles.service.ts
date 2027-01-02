@@ -23,6 +23,7 @@ import { UpdateBundleDto } from './dto/update-bundle.dto.js';
 import { AddBundleItemDto } from './dto/add-bundle-item.dto.js';
 import { UpdateBundleItemDto } from './dto/update-bundle-item.dto.js';
 import { OPEN_STORE } from '../common/open-store.js';
+import { todayInDhaka } from '../common/today.js';
 
 @Injectable()
 export class BundlesService {
@@ -70,7 +71,7 @@ export class BundlesService {
       )
       .getMany();
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayInDhaka();
     const available = bundles.filter(
       (bundle) =>
         bundle.items.length > 0 &&

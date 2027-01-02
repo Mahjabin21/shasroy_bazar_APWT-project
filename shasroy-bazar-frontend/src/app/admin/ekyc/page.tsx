@@ -1,9 +1,16 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import usePages from "@/hooks/usePages"
+import useSend from "@/hooks/useSend"
+import useFetch from "@/hooks/useFetch"
+import { useToast } from "@/components/Toast"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { useSearchParams } from "next/navigation"
+import { API_URL, authHeader } from "@/lib/api"
 import Message from "@/components/Message"
+import StatusBadge from "@/components/StatusBadge"
 import Icon from "@/components/Icon"
 
 export type EkycSummary = {
@@ -26,55 +33,33 @@ export type EkycDetails = EkycSummary & {
 
 export default function AdminEkycPage() {
 
-    let [applications, setApplications] = useState<EkycSummary[]>([])
-    let [selected, setSelected] = useState<EkycDetails | null>(null)
-    let [reload, setReload] = useState<number>(0)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    // the application that a notification asks for; a decided one is no longer in the queue
+    const itemId = Number(useSearchParams().get("item"))
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<{ applications: EkycSummary[] }>(API_URL + "/administrator/ekyc/pending", authHeader())
-                setApplications(res.data.applications)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload])
-
-    async function openApplication(id: number) {
-        try {
-            const res = await axios.get<{ application: EkycDetails }>(API_URL + "/administrator/ekyc/" + id, authHeader())
-            setSelected(res.data.application)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-    }
+    const queue = useFetch<{ applications: EkycSummary[] }>("/administrator/ekyc/pending")
+    const applications = queue.data?.applications ?? []
+    const [id, openApplication] = useState<number | null>(null)
+    const detail = useFetch<{ application: EkycDetails }>(id ? "/administrator/ekyc/" + id : null)
+    const selected = detail.data?.application
+    const { send, sending, error } = useSend()
+    const toast = useToast()
 
     async function decide(id: number, status: string) {
-        setSuccess("")
-        setError("")
-
-        try {
-            await axios.patch(API_URL + "/administrator/ekyc/" + id + "/status", { status: status }, authHeader())
-            setSuccess("Application #" + id + " marked " + status + ".")
-            setSelected(null)
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
+        if (await send(() => axios.patch(API_URL + "/administrator/ekyc/" + id + "/status", { status }, authHeader()))) {
+            toast("Application #" + id + " marked " + status + ".")
+            openApplication(null)
+            queue.reload()
         }
     }
 
+    const pager = usePages(applications, 10)
 
     return (
         <div>
-            <Message success={success} error={error} />
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            <Message error={error || detail.error || queue.error} />
+            {(queue.loading || detail.loading) && <p role="status">Loading verification...</p>}
+            {(itemId > 0 && (queue.data || queue.error)) ? (<button hidden data-item-open={itemId} onClick={() => openApplication(itemId)}>Open application</button>) : (<></>)}
 
             <div className="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-6 items-start">
                 <div className="card p-5">
@@ -82,10 +67,10 @@ export default function AdminEkycPage() {
                         <h2 className="text-xl font-bold">eKYC queue</h2>
                         <span className="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1">{applications.length} pending</span>
                     </div>
-                    {(applications.length == 0) ? (<p className="text-muted">Nothing to review.</p>) : (<></>)}
+                    {(!queue.loading && !queue.error && applications.length == 0) ? (<p className="text-muted">Nothing to review.</p>) : (<></>)}
                     {
-                        applications.map((a) => (
-                            <button key={a.ekycId} onClick={() => openApplication(a.ekycId)}
+                        pager.shown.map((a) => (
+                            <button disabled={sending} key={a.ekycId} data-item={a.ekycId} onClick={() => openApplication(a.ekycId)}
                                 className={(a.ekycId == selected?.ekycId)
                                     ? "w-full text-left rounded-xl border border-mint-line bg-mint p-3.5 cursor-pointer"
                                     : "w-full text-left rounded-xl border border-transparent p-3.5 hover:bg-mint-soft cursor-pointer"}>
@@ -103,13 +88,17 @@ export default function AdminEkycPage() {
                     (selected == null) ? (
                         <div className="card p-6 text-muted">Click an application to check the documents.</div>
                     ) : (
-                        <div className="card p-6">
-                            <div className="flex items-start justify-between mb-5">
+                        <div className="card p-6" data-item={selected.ekycId}>
+                            <div className="flex flex-wrap items-start justify-between gap-2 break-all mb-5">
                                 <div>
                                     <h2 className="text-2xl font-bold">{selected.fullName}</h2>
-                                    <p className="text-[13px] text-muted">Customer #{selected.userId} · submitted {new Date(selected.submittedAt).toLocaleString("en-GB")}</p>
+                                    <p className="text-sm text-muted">Customer #{selected.userId} · submitted {new Date(selected.submittedAt).toLocaleString("en-GB")}</p>
                                 </div>
-                                <span className="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1">Awaiting decision</span>
+                                {
+                                    (selected.verificationStatus == "pending") ? (
+                                        <span className="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1">Awaiting decision</span>
+                                    ) : (<StatusBadge status={selected.verificationStatus} />)
+                                }
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
@@ -120,7 +109,7 @@ export default function AdminEkycPage() {
                                         { label: "Selfie", url: selected.selfieUrl },
                                     ].map((d) => (
                                         <div key={d.label}>
-                                            <p className="text-[13px] text-muted mb-1.5">{d.label}</p>
+                                            <p className="text-sm text-muted mb-1.5">{d.label}</p>
                                             <a href={d.url} target="_blank" className="h-48 rounded-xl bg-mint-soft border border-mint-line text-primary flex flex-col items-center justify-center gap-1 hover:border-primary">
                                                 <Icon name={(d.label == "Selfie") ? "users" : "card"} size={36} />
                                                 <span className="font-semibold">Open {d.label}</span>
@@ -144,10 +133,14 @@ export default function AdminEkycPage() {
                                 </table>
                             </div>
 
-                            <div className="flex justify-end gap-3 mt-6">
-                                <button className="btn btn-danger" onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
-                                <button className="btn btn-primary" onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
-                            </div>
+                            {
+                                (selected.verificationStatus == "pending") ? (
+                                    <div className="flex flex-wrap justify-end gap-3 mt-6">
+                                        <button disabled={sending} className="btn btn-danger" onClick={() => decide(selected.ekycId, "rejected")}>Reject</button>
+                                        <button disabled={sending} className="btn btn-primary" onClick={() => decide(selected.ekycId, "verified")}>Verify identity</button>
+                                    </div>
+                                ) : (<></>)
+                            }
                         </div>
                     )
                 }

@@ -21,15 +21,15 @@ export default function Hero({ title, text, children }: HeroProps) {
 
     return (
         <section className="relative overflow-hidden rounded-2xl bg-hero mb-5">
-            {/* photo on the right, behind the curved text area */}
+            {/* photo on the right, behind the curved text area. Only the photo that is visible on this screen is downloaded */}
             <div className="absolute inset-y-0 right-0 hidden lg:block w-[56%]" aria-hidden="true">
-                <Image src="/photos/hero.webp" alt="" fill sizes="(min-width: 1024px) 56vw, 1px" className="photo object-cover" priority />
+                <Image src="/photos/hero.webp" alt="" fill sizes="(min-width: 1024px) 56vw, 100vw" className="photo object-cover" fetchPriority="high" />
             </div>
             <span className="absolute inset-y-0 left-0 w-full lg:w-[52%] bg-header lg:rounded-r-[120px]"></span>
 
             {/* on phones and tablets the photo sits on top */}
             <div className="relative h-48 sm:h-64 lg:hidden" aria-hidden="true">
-                <Image src="/photos/hero.webp" alt="" fill sizes="100vw" className="photo object-cover" />
+                <Image src="/photos/hero.webp" alt="" fill sizes="100vw" className="photo object-cover" fetchPriority="high" />
             </div>
 
             <div className="relative grid grid-cols-1 lg:grid-cols-[52%_48%] lg:min-h-[440px]">
@@ -44,7 +44,7 @@ export default function Hero({ title, text, children }: HeroProps) {
                                 <div key={p.title} className="flex items-center gap-2.5">
                                     <span className="text-primary"><Icon name={p.icon} size={24} /></span>
                                     <span className="leading-tight">
-                                        <span className="block text-[13px] font-bold">{p.title}</span>
+                                        <span className="block text-sm font-bold">{p.title}</span>
                                         <span className="block text-xs text-muted">{p.text}</span>
                                     </span>
                                 </div>

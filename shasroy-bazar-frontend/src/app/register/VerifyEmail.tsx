@@ -1,8 +1,11 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, getErrorMessage } from "@/lib/api"
+import { API_URL } from "@/lib/api"
+import useSend from "@/hooks/useSend"
+import useCountdown from "@/hooks/useCountdown"
 import Message from "@/components/Message"
+import SubmitButton from "@/components/SubmitButton"
 
 // What the backend answers after it emails a code
 export type CodeSentData = {
@@ -24,69 +27,50 @@ type VerifyEmailProps = {
 export default function VerifyEmail({ sent, onVerified, onBack }: VerifyEmailProps) {
 
     let [code, setCode] = useState<string>("")
-    let [waitSeconds, setWaitSeconds] = useState<number>(sent.resendInSeconds)
-    let [busy, setBusy] = useState<boolean>(false)
+    let [codeError, setCodeError] = useState<string>("")
     let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    const { sending, error, send, clearError } = useSend()
 
-    // counts down to the moment a new code can be asked for
-    useEffect(() => {
-        if (waitSeconds <= 0) {
-            return
-        }
-
-        const timer = setTimeout(() => setWaitSeconds(waitSeconds - 1), 1000)
-        return () => clearTimeout(timer)
-    }, [waitSeconds])
+    // the moment a new code can be asked for
+    const wait = useCountdown(sent.resendInSeconds)
 
     const Validate = () => {
+        setSuccess("")
+        clearError()
+
         if (code.length != sent.codeLength || !/^\d+$/.test(code)) {
-            setSuccess("")
-            setError("Enter the " + sent.codeLength + "-digit code from the email")
+            setCodeError("Enter the " + sent.codeLength + "-digit code from the email")
             return false
         }
 
+        setCodeError("")
         return true
     }
 
     const sendCode = async () => {
-        setSuccess("")
-        setError("")
-        setBusy(true)
+        const ok = await send(() => axios.post(API_URL + "/auth/register/verify", {
+            registrationId: sent.registrationId,
+            code: code,
+        }))
 
-        try {
-            await axios.post(API_URL + "/auth/register/verify", {
-                registrationId: sent.registrationId,
-                code: code,
-            })
-
+        if (ok) {
             onVerified()
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-            setBusy(false)
         }
     }
 
     const resendCode = async () => {
         setSuccess("")
-        setError("")
-        setBusy(true)
+        setCodeError("")
 
-        try {
+        await send(async () => {
             const res = await axios.post<CodeSentData>(API_URL + "/auth/register/resend", {
                 registrationId: sent.registrationId,
             })
 
             setCode("")
-            setWaitSeconds(res.data.resendInSeconds)
+            wait.start(res.data.resendInSeconds)
             setSuccess("We sent a new code. The old one no longer works.")
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-
-        setBusy(false)
+        })
     }
 
 
@@ -109,8 +93,9 @@ export default function VerifyEmail({ sent, onVerified, onBack }: VerifyEmailPro
                 <input className="input w-full text-center text-2xl font-bold tracking-[0.4em]" type="text" id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={sent.codeLength} autoFocus value={code} onChange={(e) => {
                     setCode(e.target.value.replace(/\D/g, ""))
                 }}></input>
+                <span className="error-text" role="alert">{codeError}</span>
 
-                <input className="btn btn-primary mt-5 w-full" type="submit" disabled={busy} value="Verify and create account"></input>
+                <SubmitButton className="btn btn-primary mt-5 w-full" text="Verify and create account" sending={sending} sendingText="Please wait..." />
             </form>
 
             <Message success={success} error={error} />
@@ -118,10 +103,10 @@ export default function VerifyEmail({ sent, onVerified, onBack }: VerifyEmailPro
             <div className="flex flex-wrap justify-between gap-3 mt-5">
                 <button type="button" className="link" onClick={onBack}>Change my details</button>
                 {
-                    (waitSeconds > 0) ? (
-                        <span className="text-muted">Send a new code in {waitSeconds} s</span>
+                    (wait.seconds > 0) ? (
+                        <span className="text-muted">Send a new code in {wait.seconds} s</span>
                     ) : (
-                        <button type="button" className="link" disabled={busy} onClick={resendCode}>Send a new code</button>
+                        <button type="button" className="link" disabled={sending} onClick={resendCode}>Send a new code</button>
                     )
                 }
             </div>

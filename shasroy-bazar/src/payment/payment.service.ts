@@ -18,6 +18,7 @@ import { Notification } from '../notification/entities/notification.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import {
   getOrderMerchantId,
+  isOrderStoreOpen,
   releaseExpiredReservation,
 } from '../orders/order-helpers.js';
 
@@ -39,6 +40,22 @@ export class PaymentsService {
     const result: any = await this.dataSource.transaction(async (manager) => {
       const orderRepository = manager.getRepository(OrderEntity);
       const paymentRepository = manager.getRepository(PaymentEntity);
+
+      // Find and lock the order. The lock comes first, so the same request sent
+      // twice at once waits here and then finds the payment of the first one.
+      const order = await orderRepository.findOne({
+        where: {
+          order_id: orderId,
+          user_id: userId,
+        },
+        lock: {
+          mode: 'pessimistic_write',
+        },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
 
       // Check whether this request was already processed.
       // A retry must use the same idempotency reference.
@@ -80,21 +97,6 @@ export class PaymentsService {
         };
       }
 
-      // Find and lock the order
-      const order = await orderRepository.findOne({
-        where: {
-          order_id: orderId,
-          user_id: userId,
-        },
-        lock: {
-          mode: 'pessimistic_write',
-        },
-      });
-
-      if (!order) {
-        throw new NotFoundException('Order not found');
-      }
-
       // Only pending-payment orders can be paid
       // FR-46 / FR-33: no payment after the reservation has expired.
       // The order is cancelled and its stock released (committed), then 409.
@@ -124,6 +126,13 @@ export class PaymentsService {
       if (existingPayment) {
         throw new ConflictException(
           'This order has already been paid',
+        );
+      }
+
+      // FR-13: no payment for a store that is closed by an administrator
+      if (!(await isOrderStoreOpen(manager, orderId))) {
+        throw new ConflictException(
+          'This store is closed at the moment, so the order cannot be paid. You were not charged.',
         );
       }
 

@@ -23,6 +23,7 @@ import {
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { OPEN_STORE } from '../common/open-store.js';
+import { daysUntil, todayInDhaka } from '../common/today.js';
 
 @Injectable()
 export class ProductsService {
@@ -55,18 +56,10 @@ export class ProductsService {
     return setting?.thresholdDays ?? 7;
   }
 
-  // Whole days between today (local date) and the given YYYY-MM-DD date
-  private daysUntil(dateOnly: string): number {
-    const now = new Date();
-    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const target = new Date(`${dateOnly.slice(0, 10)}T00:00:00Z`).getTime();
-    return Math.round((target - today) / (24 * 60 * 60 * 1000));
-  }
-
   // FR-20 / BR-04: a listing inside the expiry threshold cannot be published
   private async checkOutsideThreshold(expiryDate: string) {
     const threshold = await this.getThresholdDays();
-    if (this.daysUntil(expiryDate) <= threshold) {
+    if (daysUntil(expiryDate) <= threshold) {
       throw new BadRequestException(
         `Products with ${threshold} days or less before expiry cannot be listed.`,
       );
@@ -128,17 +121,12 @@ export class ProductsService {
 
     const expiryDate = createProductDto.expiryDate.slice(0, 10);
 
-    const now = new Date();
-    const today =
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-    if (expiryDate < today) {
+    if (expiryDate < todayInDhaka()) {
       throw new BadRequestException(
         'Cannot list a product that has already expired.',
       );
     }
 
-    // Calculate customer price (one-third of original price)
     // FR-20 / BR-04: block listings already inside the expiry threshold
     await this.checkOutsideThreshold(expiryDate);
 
@@ -148,14 +136,11 @@ export class ProductsService {
       createProductDto.zoneIds,
     );
 
-    // FR-23..26: system-calculated price (merchant price is informational)
-    const price = await this.pricingService.calculateListingPrice({
-      category: createProductDto.category,
-      productName: createProductDto.productName,
-      unit: createProductDto.unit,
-      merchantOriginalPrice: Number(createProductDto.merchantOriginalPrice),
-    });
-    const systemPrice = price.systemPrice;
+    const mrp = createProductDto.mrp ?? null;
+    const mrpPhotoUrl = createProductDto.mrpPhotoUrl ?? null;
+    if ((mrp === null) !== (mrpPhotoUrl === null)) {
+      throw new BadRequestException('Send the price printed on the pack (MRP) together with a photo of it.');
+    }
 
     const product = this.productRepository.create({
       productName: createProductDto.productName,
@@ -168,7 +153,9 @@ export class ProductsService {
       expiryPhotoUrl: createProductDto.expiryPhotoUrl,
       merchantId,
       merchantOriginalPrice: createProductDto.merchantOriginalPrice,
-      systemPrice,
+      mrp,
+      mrpPhotoUrl,
+      systemPrice: null,
       listingStatus: ProductListingStatus.ACTIVE,
       moderationStatus: ProductModerationStatus.PENDING,
       reviewReason: null,
@@ -177,12 +164,24 @@ export class ProductsService {
       zones,
     });
 
-    const saved = await this.productRepository.save(product);
-    await this.pricingService.recordCalculation(
-      { listingId: saved.listingId },
-      price,
-    );
-    return saved;
+    // FR-23..26: the system calculates the price (merchant price is informational).
+    // No price found: the listing is saved on hold, without a price.
+    return this.dataSource.transaction(async (manager) => {
+      await this.pricingService.waitForPriceChanges(manager);
+      const price = await this.pricingService.calculateListingPrice({
+        category: product.category,
+        productName: product.productName,
+        unit: product.unit,
+        mrp,
+      }, manager);
+
+      product.systemPrice = price?.systemPrice ?? null;
+      const saved = await manager.getRepository(Product).save(product);
+      if (price) {
+        await this.pricingService.recordCalculation({ listingId: saved.listingId }, price, manager);
+      }
+      return saved;
+    });
   }
 
   // FR-30 and FR-31: Search and filter active products available in a zone.
@@ -226,7 +225,7 @@ export class ProductsService {
       })
       .andWhere(OPEN_STORE)
       .andWhere('product.quantityAvailable > 0')
-      .andWhere('product.expiryDate >= CURRENT_DATE');
+      .andWhere('product.expiryDate >= :today', { today: todayInDhaka() });
 
     if (filters.q?.trim()) {
       query.andWhere(
@@ -369,7 +368,7 @@ export class ProductsService {
           .andWhere('product.listingStatus = :status', { status: ProductListingStatus.ACTIVE })
           .andWhere('product.moderationStatus = :mod', { mod: ProductModerationStatus.APPROVED })
           .andWhere(OPEN_STORE)
-          .andWhere('product.expiryDate >= CURRENT_DATE')
+          .andWhere('product.expiryDate >= :today', { today: todayInDhaka() })
           .andWhere(
             '(NOT EXISTS (SELECT 1 FROM listing_zone lz WHERE lz.listing_id = product.listing_id) ' +
               'OR EXISTS (SELECT 1 FROM listing_zone lz2 WHERE lz2.listing_id = product.listing_id AND lz2.zone_id = :zoneId))',
@@ -435,11 +434,7 @@ export class ProductsService {
 
       const expiryDate = updateProductDto.expiryDate.slice(0, 10);
 
-      const now = new Date();
-      const today =
-        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-      if (expiryDate < today) {
+      if (expiryDate < todayInDhaka()) {
         throw new BadRequestException(
           'Expiry date cannot be in the past.',
         );

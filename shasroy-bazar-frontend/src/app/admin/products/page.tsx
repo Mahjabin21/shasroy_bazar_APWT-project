@@ -1,9 +1,19 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import ConfirmModal from "@/components/ConfirmModal"
+import ListState from "@/components/ListState"
+import usePages from "@/hooks/usePages"
+import useSend from "@/hooks/useSend"
+import useFetch from "@/hooks/useFetch"
+import useDebounce from "@/hooks/useDebounce"
+import { useToast } from "@/components/Toast"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
+import Link from "next/link"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product, ProductSearchResult } from "@/lib/types"
+import { salePrice } from "@/lib/prices"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
@@ -24,74 +34,61 @@ export type PriceCalculation = {
     discountPercent: string,
     calculatedPrice: string,
     calculatedAt: string,
+    // the market price that was used, empty for a price on the pack
+    reference: {
+        sourceName: string,
+        priceDate: string,
+        isOld: boolean,
+    } | null,
+}
+
+
+// where the price of a calculation comes from, in words
+function sourceText(c: PriceCalculation): string {
+    if (c.referenceSource == "MRP") {
+        return "Price on the pack (MRP)"
+    }
+    if (c.reference) {
+        return c.reference.sourceName + ", " + c.reference.priceDate
+    }
+    return (c.referenceSource == "MERCHANT_ORIGINAL_PRICE") ? "The merchant's own price (old rule)" : "Market price"
 }
 
 
 export default function AdminProductsPage() {
 
-    let [pending, setPending] = useState<PendingProduct[]>([])
-    let [products, setProducts] = useState<Product[]>([])
-    let [total, setTotal] = useState<number>(0)
-    let [search, setSearch] = useState<string>("")
-    let [query, setQuery] = useState<string>("")
+    const [search, setSearch] = useState("")
+    const query = useDebounce(search.trim())
+    const [page, setPage] = useState(1)
+    const live = useFetch<ProductSearchResult>("/products", { page: String(page), limit: "10", ...(query ? { q: query } : {}) })
+    const queue = useFetch<{ products: PendingProduct[] }>("/administrator/products/pending")
+    const pending = (queue.data?.products ?? []).filter(p => p.listingStatus !== "REMOVED")
+    const waiting = usePages(pending)
+    const products = live.data?.items ?? []
+    const total = live.data?.pagination.total ?? 0
+    const refresh = () => { live.reload(); queue.reload() }
+    const [confirm, setConfirm] = useState<{ label: string, action: (reason: string) => Promise<unknown>, message: string } | null>(null)
     let [calc, setCalc] = useState<{ listingId: number, rows: PriceCalculation[] } | null>(null)
     let [tab, setTab] = useState<string>("New listings")
-    let [reload, setReload] = useState<number>(0)
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
-    let [sending, setSending] = useState<boolean>(false)
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const p = await axios.get<{ products: PendingProduct[] }>(API_URL + "/administrator/products/pending", authHeader())
-                // a listing that is already removed needs no review
-                setPending(p.data.products.filter((x) => x.listingStatus != "REMOVED"))
-
-                const params: Record<string, string | number> = { limit: 100 }
-                if (query) params.q = query
-
-                const all = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: params })
-                setProducts(all.data.items)
-                setTotal(all.data.pagination.total)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload, query])
-
+    const {send, sending, error: sendError, clearError} = useSend()
+    const toast = useToast()
     async function run(action: () => Promise<unknown>, message: string) {
         setSuccess("")
         setError("")
-        setSending(true)
-
-        try {
-            await action()
-            setSuccess(message)
-            setReload(reload + 1)
+        if (await send(action)) {
+            toast(message)
+            refresh()
+            setConfirm(null)
+            return true
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
-        }
+        return false
     }
 
     function withReason(label: string, action: (reason: string) => Promise<unknown>, message: string) {
-        const reason = window.prompt("Reason to " + label + ":")
-
-        if (reason == null) {
-            return
-        }
-        if (reason.trim().length == 0) {
-            setError("A reason is required.")
-            return
-        }
-        run(() => action(reason.trim()), message)
+        clearError()
+        setConfirm({ label, action, message })
     }
 
     async function showPricing(listingId: number) {
@@ -107,7 +104,10 @@ export default function AdminProductsPage() {
 
     return (
         <div>
-            <Message success={success} error={error} />
+            {(live.loading || queue.loading) && <p role="status">Loading listings...</p>}
+            {confirm && <ConfirmModal title={"Reason to " + confirm.label} askReason confirmText="Confirm" sending={sending}
+                error={sendError} onClose={() => setConfirm(null)} onConfirm={reason => run(() => confirm.action(reason), confirm.message)} />}
+            <Message success={success} error={error || sendError} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
                 <StatCard label="Pending listings" value={pending.length} color="gold" />
@@ -124,7 +124,8 @@ export default function AdminProductsPage() {
                         {
                             calc.rows.map((c) => (
                                 <p key={c.calculationId} className="border-b border-line last:border-0 py-2.5">
-                                    {c.referenceSource}: reference Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {sourceText(c)}: Tk {c.referencePrice} − {Number(c.discountPercent)}% = <b>Tk {c.calculatedPrice}</b> ({new Date(c.calculatedAt).toLocaleString()})
+                                    {(c.reference?.isOld) ? (<span className="block text-sm font-semibold text-gold-text">This market price is older than 7 days. Check it on the Pricing page.</span>) : (<></>)}
                                 </p>
                             ))
                         }
@@ -138,8 +139,8 @@ export default function AdminProductsPage() {
                     <Tabs options={["New listings", "Live"]} value={tab} onChange={setTab} />
                     {
                         (tab == "Live") ? (
-                            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()) }}>
-                                <input className="input" type="text" placeholder="Search by name" value={search} onChange={(e) => setSearch(e.target.value)}></input>
+                            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setPage(1); live.reload() }}>
+                                <input className="input" type="text" placeholder="Search by name" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }}></input>
                                 <input className="btn btn-mint" type="submit" value="Search"></input>
                             </form>
                         ) : (<></>)
@@ -165,7 +166,7 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">#{p.merchantId}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td>{Number(p.quantityAvailable)} {p.unit}</td>
-                                            <td className="font-semibold whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="font-semibold whitespace-nowrap">{salePrice(p)}</td>
                                             <td className="text-muted whitespace-nowrap">{p.expiryDate}</td>
                                             <td><StatusBadge status={p.listingStatus} /></td>
                                             <td>
@@ -193,7 +194,7 @@ export default function AdminProductsPage() {
                             </thead>
                             <tbody>
                                 {
-                                    pending.map((p) => (
+                                    waiting.shown.map((p) => (
                                         <tr key={p.listingId}>
                                             <td>
                                                 <span className="flex items-center gap-2.5">
@@ -204,15 +205,21 @@ export default function AdminProductsPage() {
                                             <td className="text-muted">{p.merchant.businessName}</td>
                                             <td className="text-muted">{p.category}</td>
                                             <td className="whitespace-nowrap">Tk {p.merchantOriginalPrice}</td>
-                                            <td className="font-semibold text-primary whitespace-nowrap">Tk {p.systemPrice}</td>
+                                            <td className="whitespace-nowrap">
+                                                <span className="font-semibold text-primary">{salePrice(p)}</span>
+                                                {(p.mrp) ? (<span className="block text-xs text-muted">MRP Tk {p.mrp}</span>) : (<></>)}
+                                                {(p.systemPrice == null) ? (<Link href="/admin/pricing" className="link block text-xs">Add a market price</Link>) : (<></>)}
+                                            </td>
                                             <td><DaysLeft expiryDate={p.expiryDate} /></td>
                                             <td>
                                                 <a href={p.expiryPhotoUrl} target="_blank" className="link block">Expiry photo</a>
                                                 {(p.productPhotoUrl) ? (<a href={p.productPhotoUrl} target="_blank" className="link block">Product photo</a>) : (<></>)}
+                                                {(p.mrpPhotoUrl) ? (<a href={p.mrpPhotoUrl} target="_blank" className="link block">MRP photo</a>) : (<></>)}
                                             </td>
                                             <td>
                                                 <span className="flex gap-2">
-                                                    <button className="btn btn-mint" disabled={sending} onClick={() => run(
+                                                    {(p.systemPrice != null) ? (<button className="btn btn-white" onClick={() => showPricing(p.listingId)}>Pricing</button>) : (<></>)}
+                                                    <button className="btn btn-mint" disabled={sending || p.systemPrice == null} onClick={() => run(
                                                         () => axios.patch(API_URL + "/administrator/products/" + p.listingId + "/approve", {}, authHeader()),
                                                         p.productName + " approved."
                                                     )}>Approve</button>
@@ -229,11 +236,17 @@ export default function AdminProductsPage() {
                         </table>
                     )
                 }
-                {(tab == "Live" && total > products.length) ? (<p className="text-muted p-6">Showing the newest {products.length} of {total}. Search by name to find the others.</p>) : (<></>)}
-                {(tab != "Live" && pending.length == 0) ? (<p className="text-muted p-6">No listings to review.</p>) : (<></>)}
+                <div className="p-3 overflow-x-auto">
+                    {tab === "Live"
+                        ? <Pagination page={page} totalPages={live.data?.pagination.totalPages ?? 0} onChange={setPage} />
+                        : <Pagination page={waiting.page} totalPages={waiting.totalPages} onChange={waiting.setPage} />}
+                </div>
+                {tab === "Live"
+                    ? <ListState loading={live.loading} error={live.error} count={products.length} emptyText="No live products found." onRetry={live.reload} />
+                    : <ListState loading={queue.loading} error={queue.error} count={pending.length} emptyText="No listings to review." onRetry={queue.reload} />}
             </div>
 
-            <RestoreListing onDone={(msg) => { setSuccess(msg); setReload(reload + 1) }} onError={setError} />
+            <RestoreListing onDone={(msg) => { setSuccess(msg); refresh() }} onError={setError} />
         </div>
     )
 }
@@ -244,27 +257,25 @@ function RestoreListing({ onDone, onError }: { onDone: (msg: string) => void, on
 
     let [listingId, setListingId] = useState<string>("")
 
+    const restoreAction = useSend()
     async function restore() {
         if (!/^\d+$/.test(listingId)) {
             onError("Enter a listing id number.")
             return
         }
 
-        try {
-            await axios.patch(API_URL + "/administrator/products/" + listingId + "/restore", {}, authHeader())
+        if (await restoreAction.send(() => axios.patch(API_URL + "/administrator/products/" + listingId + "/restore", {}, authHeader()))) {
             onDone("Listing #" + listingId + " restored.")
             setListingId("")
-        }
-        catch (err) {
-            onError(getErrorMessage(err))
         }
     }
 
     return (
-        <div className="flex items-center gap-2 mt-6">
+        <div className="flex flex-wrap items-center gap-2 mt-6">
             <span className="font-semibold">Restore a suspended listing:</span>
             <input className="input w-32" type="text" placeholder="Listing id" value={listingId} onChange={(e) => setListingId(e.target.value)}></input>
-            <button className="btn btn-primary" onClick={restore}>Restore</button>
+            <button className="btn btn-primary" disabled={restoreAction.sending} onClick={restore}>Restore</button>
+            <Message error={restoreAction.error} />
         </div>
     )
 }

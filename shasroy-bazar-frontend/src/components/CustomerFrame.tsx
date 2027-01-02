@@ -7,10 +7,11 @@ import Logo from "@/components/Logo"
 import { usePathname, useRouter } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import { getCart } from "@/lib/cart"
-import { accountMenu, customerSections, userMenu } from "@/lib/menu"
+import { accountMenu, customerSections, pageName, userMenu } from "@/lib/menu"
 import { MerchantApplication } from "@/lib/types"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import PageTitle from "./PageTitle"
 import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 
@@ -29,16 +30,21 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
     let [cartCount, setCartCount] = useState<number>(0)
     let [store, setStore] = useState<MerchantApplication | null>(null)
 
-    // refreshed on every page change, and when a page changes the cart or the zone
+    // refreshed on every page change, and when a page changes the cart, the zone or the notifications
     useEffect(() => {
-        async function loadData() {
-            setCartCount(getCart().length)
-
+        async function loadZone() {
             try {
                 const zone = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
                 const selected = zone.data.selectedZone
                 setZoneName((!selected) ? "Choose a zone" : (selected.zoneStatus == "active") ? selected.zoneName : selected.zoneName + " (closed)")
+            }
+            catch {
+                // the old zone name stays
+            }
+        }
 
+        async function loadUnread() {
+            try {
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)
             }
@@ -47,10 +53,21 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
             }
         }
 
+        // both requests start together
+        function loadData() {
+            setCartCount(getCart().length)
+            loadZone()
+            loadUnread()
+        }
+
         loadData()
 
         window.addEventListener("shop-updated", loadData)
-        return () => window.removeEventListener("shop-updated", loadData)
+        window.addEventListener("notifications-updated", loadData)
+        return () => {
+            window.removeEventListener("shop-updated", loadData)
+            window.removeEventListener("notifications-updated", loadData)
+        }
     }, [pathname])
 
     // the store link is only needed in the menu, so it is loaded when the menu opens
@@ -104,6 +121,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
+            <PageTitle name={pageName(active, pathname)} />
 
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel="Customer" homeHref="/customer" sections={customerSections} activeHref={active?.href ?? ""}>
@@ -123,30 +141,30 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
                             <Link href="/customer/zone" className="hidden md:flex items-center gap-2 leading-tight hover:text-primary">
                                 <span className="text-primary"><Icon name="pin" /></span>
                                 <span>
-                                    <span className="block text-[11px] text-muted">Pickup zone</span>
-                                    <span className="block text-[13px] font-semibold">{zoneName}</span>
+                                    <span className="block text-xs text-muted">Pickup zone</span>
+                                    <span className="block text-sm font-semibold">{zoneName}</span>
                                 </span>
                             </Link>
                         </div>
 
                         <Link href="/customer" aria-label="Shasroy Bazar home">
-                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" priority />
+                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" important />
                         </Link>
 
                         <div className="flex items-center justify-end gap-1 sm:gap-2">
                             <ThemeButton />
                             <Link href="/notifications" aria-label={unread + " unread notifications"} title="Notifications" className="relative size-11 rounded-lg flex items-center justify-center hover:bg-mint-soft">
                                 <Icon name="bell" size={23} />
-                                {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-gold text-ink text-[11px] font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
+                                {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-5 h-5 px-1 rounded-full bg-gold text-on-gold text-xs font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
                             </Link>
-                            <Link href="/customer/orders" className="hidden md:flex items-center gap-2 h-11 px-3 rounded-lg text-[13px] font-semibold hover:bg-mint-soft">
+                            <Link href="/customer/orders" className="hidden md:flex items-center gap-2 h-11 px-3 rounded-lg text-sm font-semibold hover:bg-mint-soft">
                                 <Icon name="orders" size={22} />
                                 My Orders
                             </Link>
-                            <Link href="/customer/cart" aria-label={"Cart, " + cartCount + " products"} className="relative flex items-center gap-2 h-11 px-2 sm:px-3 rounded-lg text-[13px] font-semibold hover:bg-mint-soft">
+                            <Link href="/customer/cart" aria-label={"Cart, " + cartCount + " products"} className="relative flex items-center gap-2 h-11 px-2 sm:px-3 rounded-lg text-sm font-semibold hover:bg-mint-soft">
                                 <span className="relative">
                                     <Icon name="cart" size={24} />
-                                    {(cartCount > 0) ? (<span data-testid="cart-count" className="absolute -top-2 -right-2.5 min-w-4.5 h-4.5 px-1 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">{cartCount}</span>) : (<></>)}
+                                    {(cartCount > 0) ? (<span data-testid="cart-count" className="absolute -top-2 -right-2.5 min-w-4.5 h-4.5 px-1 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">{cartCount}</span>) : (<></>)}
                                 </span>
                                 <span className="hidden sm:inline ml-1">Cart</span>
                             </Link>
@@ -169,7 +187,7 @@ export default function CustomerFrame({ children }: { children: React.ReactNode 
                 {
                     (current && pathname != "/customer") ? (
                         <div className="mb-5">
-                            <p className="text-[13px] text-muted mb-2"><Link href="/customer" className="hover:text-primary">Home</Link> <span className="mx-1">›</span> {current.title}</p>
+                            <p className="text-sm text-muted mb-2"><Link href="/customer" className="hover:text-primary">Home</Link> <span className="mx-1">›</span> {current.title}</p>
                             <h1 className="text-4xl font-bold leading-tight">{current.title}</h1>
                             <p className="text-muted">{current.subtitle}</p>
                         </div>

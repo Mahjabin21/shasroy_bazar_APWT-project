@@ -15,6 +15,7 @@ import {
 
 import { AdvertisementsService } from './advertisements.service.js';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto.js';
+import { ReviewAdvertisementDto } from './dto/review-advertisement.dto.js';
 import { UpdateAdvertisementDto } from './dto/update-advertisement.dto.js';
 import { SimulateAdvertisingPaymentDto } from './dto/simulate-advertising-payment.dto.js';
 
@@ -153,13 +154,13 @@ export class AdvertisementsController {
   @Roles('admin')
   async approveAdvertisement(
     @Param('id', ParseIntPipe) id: number,
-    @Body('reason') reason: string,
+    @Body() dto: ReviewAdvertisementDto,
     @Req() req: any,
   ) {
     return await this.advertisementsService.approveAdvertisement(
       id,
       req.user.adminId,
-      reason,
+      dto.reason,
     );
   }
 
@@ -176,13 +177,13 @@ export class AdvertisementsController {
   @Roles('admin')
   async rejectAdvertisement(
     @Param('id', ParseIntPipe) id: number,
-    @Body('reason') reason: string,
+    @Body() dto: ReviewAdvertisementDto,
     @Req() req: any,
   ) {
     return await this.advertisementsService.rejectAdvertisement(
       id,
       req.user.adminId,
-      reason,
+      dto.reason,
     );
   }
 
@@ -199,13 +200,13 @@ export class AdvertisementsController {
   @Roles('admin')
   async suspendAdvertisement(
     @Param('id', ParseIntPipe) id: number,
-    @Body('reason') reason: string,
+    @Body() dto: ReviewAdvertisementDto,
     @Req() req: any,
   ) {
     return await this.advertisementsService.suspendAdvertisement(
       id,
       req.user.adminId,
-      reason,
+      dto.reason,
     );
   }
 
@@ -222,13 +223,13 @@ export class AdvertisementsController {
   @Roles('admin')
   async removeAdvertisement(
     @Param('id', ParseIntPipe) id: number,
-    @Body('reason') reason: string,
+    @Body() dto: ReviewAdvertisementDto,
     @Req() req: any,
   ) {
     return await this.advertisementsService.removeAdvertisement(
       id,
       req.user.adminId,
-      reason,
+      dto.reason,
     );
   }
 }

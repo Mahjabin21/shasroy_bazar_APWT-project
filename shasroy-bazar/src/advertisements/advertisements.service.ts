@@ -280,6 +280,7 @@ export class AdvertisementsService {
   // ADMIN: GET ALL ADVERTISEMENTS
   async getAllAdvertisements() {
     return await this.adRepo.find({
+      order: { ad_id: 'ASC' },
       relations: {
         organization: true,
         reviewedByAdmin: true,
@@ -449,7 +450,7 @@ export class AdvertisementsService {
         recipientUserId,
         `ADVERTISEMENT_${String(status).toUpperCase()}`,
         'Advertisement status update',
-        `Your advertisement "${reviewedAd?.campaign_name}" is now ${status}. ${reason.trim()}`,
+        `Your advertisement #${id} "${reviewedAd?.campaign_name}" is now ${status}. ${reason.trim()}`,
       );
     }
 

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Donation } from './entities/donation.entity.js';
 import { Product } from '../products/entities/product.entity.js';
 import { ServiceZone } from '../service-zones/entities/service-zone.entity.js';
@@ -19,6 +19,7 @@ import { Merchant } from '../merchants/entities/merchant.entity.js';
 import { MerchantZone } from '../merchant-zones/entities/merchant-zone.entity.js';
 import { recordInventoryEvent } from '../inventory/inventory-audit.helper.js';
 import { openStore } from '../common/open-store.js';
+import { todayInDhaka } from '../common/today.js';
 @Injectable()
 export class DonationsService {
   constructor(
@@ -179,6 +180,7 @@ export class DonationsService {
   // FR-38: donation listing (admin)
   async getAllDonations(): Promise<Donation[]> {
     return await this.donationRepo.find({
+      order: { donation_id: 'DESC' },
       relations: {
         listing: true,
         zone: true,
@@ -234,34 +236,59 @@ export class DonationsService {
     });
   }
 
+  // Locks the donation and checks its status again, so two decisions sent at the
+  // same moment go one by one and only the first one counts.
+  private async lockDonation(
+    manager: EntityManager,
+    id: number,
+    status: string,
+    message: string,
+  ) {
+    const locked = await manager.getRepository(Donation).findOne({
+      where: { donation_id: id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (locked?.donation_status !== status) {
+      throw new BadRequestException(message);
+    }
+  }
+
   // FR-40: recipient allocation (admin)
   async allocateDonation(
     id: number,
     data: AllocateDonationDto,
   ): Promise<string> {
     const donation = await this.getDonationById(id);
-    if (donation.donation_status !== 'pending') {
-      throw new BadRequestException('Only pending donations can be allocated');
-    }
-
-    const org = await this.orgRepo.findOne({
-      where: {
-        org_id: data.org_id,
-      },
-    });
-    if (!org) {
-      throw new NotFoundException(
-        `Organization with id ${data.org_id} not found`,
+    // FR-39: the food can expire while the donation is waiting
+    if (donation.listing.expiryDate < todayInDhaka()) {
+      throw new BadRequestException(
+        'This food has expired, so it cannot be given to an organization. Reject the donation.',
       );
     }
-    if (org.organization_status !== 'verified') {
-      throw new BadRequestException('Organization is not verified');
-    }
 
-    donation.allocatedOrg = org;
-    donation.donation_status = 'allocated';
-    donation.allocated_at = new Date();
-    await this.donationRepo.save(donation);
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockDonation(manager, id, 'pending', 'Only pending donations can be allocated');
+
+      // locked too, so the organization cannot be deleted at the same moment
+      const org = await manager.getRepository(Organization).findOne({
+        where: { org_id: data.org_id },
+        lock: { mode: 'pessimistic_read' },
+      });
+      if (!org) {
+        throw new NotFoundException(
+          `Organization with id ${data.org_id} not found`,
+        );
+      }
+      if (org.organization_status !== 'verified') {
+        throw new BadRequestException('Organization is not verified');
+      }
+
+      await manager.getRepository(Donation).update(id, {
+        allocatedOrg: org,
+        donation_status: 'allocated',
+        allocated_at: new Date(),
+      });
+    });
     if (donation.user)
       await this.notificationService.notifyUser(
         donation.user.userId,
@@ -282,10 +309,10 @@ export class DonationsService {
   // FR-39: admin rejects a donation
   async rejectDonation(id: number, data: RejectDonationDto): Promise<string> {
     const donation = await this.getDonationById(id);
-    if (donation.donation_status !== 'pending') {
-      throw new BadRequestException('Only pending donations can be rejected');
-    }
     await this.dataSource.transaction(async (manager) => {
+      // the merchant's stock is given back only once (M05)
+      await this.lockDonation(manager, id, 'pending', 'Only pending donations can be rejected');
+
       donation.donation_status = 'rejected';
       donation.rejection_reason = data.rejection_reason;
       await manager.getRepository(Donation).save(donation);
@@ -331,13 +358,10 @@ export class DonationsService {
   // FR-41: admin marks donation as delivered
   async deliverDonation(id: number): Promise<string> {
     const donation = await this.getDonationById(id);
-    if (donation.donation_status !== 'allocated') {
-      throw new BadRequestException(
-        'Only allocated donations can be marked as delivered',
-      );
-    }
-    donation.donation_status = 'delivered';
-    await this.donationRepo.save(donation);
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockDonation(manager, id, 'allocated', 'Only allocated donations can be marked as delivered');
+      await manager.getRepository(Donation).update(id, { donation_status: 'delivered' });
+    });
     if (donation.user)
       await this.notificationService.notifyUser(
         donation.user.userId,
