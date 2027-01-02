@@ -23,6 +23,17 @@ Found a problem? Tell Maisha privately. Do not write it in a public issue. Test 
 - [ ] Logs hold no codes, PINs, tokens, emails or phone numbers
 - [ ] Changes something as admin? Then it needs a line in `src/action-log/action-list.ts`
 
+## eKYC: attacks we tried
+
+Each one has a test in `test/ekyc.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Use the 13 and the 17 digit form of one NID for two accounts, or change the birth year in front | Only the last 13 digits are compared, and a unique index in the database does the same |
+| Many accounts send one NID at the same moment | The unique index lets one in, the others get a clear message |
+| Send the form many times at the same moment | The user's row is locked, so only the first one is accepted |
+| Read or decide an application without being an admin | Login and role are checked, and the list has no NID |
+
 ## Registration: attacks we tried
 
 Each one has a test in `test/registration.e2e-spec.ts` or in the `*.spec.ts` files.
@@ -164,6 +175,7 @@ PINs from before the 6-digit rule still work until the person changes them.
 | The admin login has no block after wrong passwords | High when hosted | No block for now (team lead). Use a long password that is used nowhere else |
 | The register form says when a number or email already has an account (needed by FR-01) | Low | Limited requests for each IP address |
 | Someone can use up the 5 codes an hour of another person's email | Low | Accepted. It ends after an hour |
+| One person can still use the 10 digit smart card number for one account and the 13 or 17 digit number for another. The numbers have nothing in common, so only the national NID server can connect them | Medium | The admin compares name, date of birth and photos. A real NID check later |
 | Behind a hosting proxy, all visitors would look like one IP address and share one limit | High when hosted | `TRUST_PROXY` fixes it. The right number must be checked on the live server |
 | The free email plan has 200 emails a month. An attacker with many IP addresses could use them up, and nobody could register | Medium when hosted | Watch the usage in EmailJS. A paid plan or a CAPTCHA if it happens |
 | The EmailJS private key can send any email from our Gmail | High if it leaks | Only in `.env`, never in the frontend. Make a new one if it leaks |

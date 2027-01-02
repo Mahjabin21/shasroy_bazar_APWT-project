@@ -1,7 +1,11 @@
-import {Column,Entity,PrimaryGeneratedColumn,OneToOne,JoinColumn} from 'typeorm';
+import {Column,Entity,Index,PrimaryGeneratedColumn,OneToOne,JoinColumn} from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
 import type { Relation } from 'typeorm';
+
+// FR-04: one NID, one account. The index is on the last 13 digits of nid_number,
+// which TypeORM cannot describe, so a migration makes it
 @Entity('EKYC_Verification')
+@Index('UQ_ekyc_nid_identity', { synchronize: false })
 export class EkycVerification {
 
   @PrimaryGeneratedColumn({
