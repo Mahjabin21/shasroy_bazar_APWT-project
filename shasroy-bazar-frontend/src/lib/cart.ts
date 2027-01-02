@@ -1,4 +1,7 @@
 // The cart is kept in the browser (localStorage) until the order is placed.
+// Every customer has their own cart, because people can share one browser.
+
+import { getLoginId } from "./auth"
 
 export type CartItem = {
     type: "listing" | "bundle",
@@ -9,13 +12,18 @@ export type CartItem = {
 }
 
 
+function cartKey(): string {
+    return "cart-" + getLoginId()
+}
+
+
 export function getCart(): CartItem[] {
 
     if (typeof window == "undefined") {
         return []
     }
 
-    let saved = localStorage.getItem("cart")
+    let saved = localStorage.getItem(cartKey())
 
     if (saved) {
         try {
@@ -37,7 +45,7 @@ export function hasWrongQuantity(cart: CartItem[]): boolean {
 }
 
 export function saveCart(cart: CartItem[]) {
-    localStorage.setItem("cart", JSON.stringify(cart))
+    localStorage.setItem(cartKey(), JSON.stringify(cart))
     window.dispatchEvent(new Event("shop-updated"))
 }
 
@@ -57,6 +65,6 @@ export function addToCart(item: CartItem) {
 }
 
 export function clearCart() {
-    localStorage.removeItem("cart")
+    localStorage.removeItem(cartKey())
     window.dispatchEvent(new Event("shop-updated"))
 }

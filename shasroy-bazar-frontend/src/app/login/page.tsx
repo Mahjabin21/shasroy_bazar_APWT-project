@@ -3,14 +3,15 @@ import { Suspense, useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
 import Logo from "@/components/Logo"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
-import { getRole, getToken, saveLogin, Role } from "@/lib/auth"
+import { getRole, getToken, openAfterLoginChange, saveLogin, Role } from "@/lib/auth"
 import { MerchantApplication } from "@/lib/types"
 import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
 import SubmitButton from "@/components/SubmitButton"
 import LogoHeader from "@/components/LogoHeader"
+import PageTitle from "@/components/PageTitle"
 import BrandPanel from "@/components/BrandPanel"
 import Icon from "@/components/Icon"
 
@@ -50,9 +51,12 @@ const titles: Record<Role, { title: string, text: string }> = {
 // The menu opens this page with ?as=merchant or ?as=user to switch between the two accounts of one person
 export default function LoginPage() {
     return (
-        <Suspense>
-            <LoginStart />
-        </Suspense>
+        <>
+            <PageTitle name="Log in" />
+            <Suspense>
+                <LoginStart />
+            </Suspense>
+        </>
     )
 }
 
@@ -70,7 +74,6 @@ function LoginStart() {
 
 function LoginForm({ startRole }: { startRole: Role }) {
 
-    const router = useRouter()
     const { sending, error, send, clearError } = useSend()
 
     let [formData, setFormData] = useState<FormData>({
@@ -180,10 +183,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
             axios.post(API_URL + "/auth/logout", {}, authHeader(oldToken)).catch(() => { })
         }
 
-        router.push((formData.role == "admin") ? "/admin" : (formData.role == "merchant") ? "/merchant" : "/customer")
-
-        // re-render the sidebar (a server component) with the new login
-        router.refresh()
+        openAfterLoginChange((formData.role == "admin") ? "/admin" : (formData.role == "merchant") ? "/merchant" : "/customer")
     }
 
     const roles: { value: Role, label: string }[] = [
@@ -244,9 +244,9 @@ function LoginForm({ startRole }: { startRole: Role }) {
 
             {
                 (formData.role == "merchant") ? (
-                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Use your store number and merchant PIN, not the ones of your customer account. This works after an administrator approves your store. No store yet, or no merchant PIN? Log in as a customer and open <b>Become a Merchant</b>.</p>
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-sm text-muted p-3.5 mt-5">Use your store number and merchant PIN, not the ones of your customer account. This works after an administrator approves your store. No store yet, or no merchant PIN? Log in as a customer and open <b>Become a Merchant</b>.</p>
                 ) : (formData.role == "admin") ? (
-                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-[13px] text-muted p-3.5 mt-5">Admin access is restricted.</p>
+                    <p className="rounded-[10px] bg-mint-soft border border-mint-line text-sm text-muted p-3.5 mt-5">Admin access is restricted.</p>
                 ) : (
                     <p className="text-center text-muted mt-5">New to Shasroy Bazar? <Link href="/register" className="link ml-1">Create an account</Link></p>
                 )
@@ -302,7 +302,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
                         <span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-3.5 py-1.5">{(formData.role == "admin") ? "ADMINISTRATOR" : "MERCHANT"}</span>
                     </div>
                     <h1 className="text-[28px] font-bold leading-tight">{titles[formData.role].title}</h1>
-                    <p className="text-[15px] text-muted mb-6">{titles[formData.role].text}</p>
+                    <p className="text-base text-muted mb-6">{titles[formData.role].text}</p>
                     {form}
                 </div>
             </main>

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Organization } from './entities/organization.entity.js';
 import { Administrator } from '../administrator/entities/administrator.entity.js';
@@ -15,6 +15,8 @@ import { User } from '../users/entities/user.entity.js';
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 import { Notification } from '../notification/entities/notification.entity.js';
+import { Donation } from '../donations/entities/donation.entity.js';
+import { Advertisement } from '../advertisements/entities/advertisement.entity.js';
 
 @Injectable()
 export class OrganizationsService {
@@ -27,7 +29,44 @@ export class OrganizationsService {
 
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+
+    private readonly dataSource: DataSource,
   ) {}
+
+  // Locks the organization, so two decisions sent at the same moment go one by one.
+  private async lockOrganization(manager: EntityManager, id: number) {
+    const organization = await manager.getRepository(Organization).findOne({
+      where: { org_id: id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!organization) {
+      throw new NotFoundException(`Organization with id ${id} not found`);
+    }
+    return organization;
+  }
+
+  private async findAdministrator(adminId: number) {
+    const administrator = await this.adminRepo.findOne({ where: { adminId } });
+    if (!administrator) {
+      throw new NotFoundException(`Administrator with id ${adminId} not found`);
+    }
+    return administrator;
+  }
+
+  // FR-55: one decision for one application
+  private async decide(id: number, adminId: number, change: Partial<Organization>) {
+    const administrator = await this.findAdministrator(adminId);
+    return this.dataSource.transaction(async (manager) => {
+      const organization = await this.lockOrganization(manager, id);
+      if (organization.organization_status !== 'pending') {
+        throw new ConflictException(
+          `Organization is already ${organization.organization_status}`,
+        );
+      }
+      Object.assign(organization, change, { verifiedByAdmin: administrator });
+      return manager.getRepository(Organization).save(organization);
+    });
+  }
 
   // CREATE ORGANIZATION APPLICATION BY USER
   async createOrganization(
@@ -87,6 +126,8 @@ export class OrganizationsService {
 // GET ALL ORGANIZATIONS
 async getAllOrganizations(): Promise<Organization[]> {
   return await this.orgRepo.find({
+    // the one that waits longest comes first
+    order: { org_id: 'ASC' },
     relations: {
       user: true,
       verifiedByAdmin: true,
@@ -98,6 +139,7 @@ async getAllOrganizations(): Promise<Organization[]> {
       contact_phone: true,
       organization_status: true,
       verified_at: true,
+      rejection_reason: true,
 
       user: {
         userId: true,
@@ -169,37 +211,10 @@ async getAllOrganizations(): Promise<Organization[]> {
     id: number,
     adminId: number,
   ): Promise<string> {
-    const organization = await this.orgRepo.findOne({
-      where: { org_id: id },
+    const organization = await this.decide(id, adminId, {
+      organization_status: 'verified',
+      verified_at: new Date(),
     });
-
-    if (!organization) {
-      throw new NotFoundException(
-        `Organization with id ${id} not found`,
-      );
-    }
-
-    if (organization.organization_status !== 'pending') {
-      throw new ConflictException(
-        `Organization is already ${organization.organization_status}`,
-      );
-    }
-
-    const administrator = await this.adminRepo.findOne({
-      where: { adminId },
-    });
-
-    if (!administrator) {
-      throw new NotFoundException(
-        `Administrator with id ${adminId} not found`,
-      );
-    }
-
-    organization.organization_status = 'verified';
-    organization.verified_at = new Date();
-    organization.verifiedByAdmin = administrator;
-
-    await this.orgRepo.save(organization);
     await this.notifyOwner(organization, 'ORGANIZATION_VERIFIED', 'Organization verified',
       `Your organization "${organization.org_name}" has been verified.`);
 
@@ -230,23 +245,10 @@ async getAllOrganizations(): Promise<Organization[]> {
 
   // FR-55: administrator rejects an application with a reason
   async rejectOrganization(id: number, adminId: number, reason: string): Promise<string> {
-    const organization = await this.orgRepo.findOne({ where: { org_id: id } });
-    if (!organization) {
-      throw new NotFoundException(`Organization with id ${id} not found`);
-    }
-    if (organization.organization_status !== 'pending') {
-      throw new ConflictException(
-        `Organization is already ${organization.organization_status}`,
-      );
-    }
-    const administrator = await this.adminRepo.findOne({ where: { adminId } });
-    if (!administrator) {
-      throw new NotFoundException(`Administrator with id ${adminId} not found`);
-    }
-    organization.organization_status = 'rejected';
-    organization.rejection_reason = reason;
-    organization.verifiedByAdmin = administrator;
-    await this.orgRepo.save(organization);
+    const organization = await this.decide(id, adminId, {
+      organization_status: 'rejected',
+      rejection_reason: reason,
+    });
     await this.notifyOwner(organization, 'ORGANIZATION_REJECTED', 'Organization rejected',
       `Your organization "${organization.org_name}" was rejected. Reason: ${reason}`);
     return `Organization rejected with id ${id}`;
@@ -254,13 +256,21 @@ async getAllOrganizations(): Promise<Organization[]> {
 
   // DELETE ORGANIZATION
   async deleteOrganization(id: number): Promise<string> {
-    const result = await this.orgRepo.delete(id);
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockOrganization(manager, id);
 
-    if (!result.affected || result.affected === 0) {
-      throw new NotFoundException(
-        `Organization with id ${id} not found`,
-      );
-    }
+      // its donations and advertisements are records that must stay
+      const isUsed =
+        (await manager.getRepository(Donation).exists({ where: { allocatedOrg: { org_id: id } } })) ||
+        (await manager.getRepository(Advertisement).exists({ where: { organization: { org_id: id } } }));
+      if (isUsed) {
+        throw new ConflictException(
+          'This organization has donations or advertisements, so it cannot be deleted.',
+        );
+      }
+
+      await manager.getRepository(Organization).delete(id);
+    });
 
     return `Organization deleted with id ${id}`;
   }

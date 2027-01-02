@@ -153,7 +153,7 @@ export default function MerchantProfilePage() {
                         documents.map((d) => (
                             <div key={d.documentId} className="flex items-center justify-between border-b border-line py-3">
                                 <span>{d.documentType.replaceAll("_", " ").toLowerCase()}</span>
-                                <a href={d.documentUrl} target="_blank" className="link text-[13px]">View file</a>
+                                <a href={d.documentUrl} target="_blank" className="link text-sm">View file</a>
                             </div>
                         ))
                     }

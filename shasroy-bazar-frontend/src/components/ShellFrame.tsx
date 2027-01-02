@@ -6,9 +6,10 @@ import Link from "next/link"
 import Logo from "@/components/Logo"
 import { usePathname } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
-import { adminMenu, adminSections, merchantMenu, merchantSections, MenuItem, MenuSection } from "@/lib/menu"
+import { adminMenu, adminSections, MenuItem, MenuSection, merchantMenu, merchantSections, pageName } from "@/lib/menu"
 import Icon from "./Icon"
 import MenuDrawer from "./MenuDrawer"
+import PageTitle from "./PageTitle"
 import SwitchAccount from "./SwitchAccount"
 import ThemeButton from "./ThemeButton"
 import Initials from "./Initials"
@@ -29,27 +30,43 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
     let [unread, setUnread] = useState<number>(0)
     let [zoneName, setZoneName] = useState<string>("")
 
-    // refreshed on every page change, so the badge and the zone stay correct
+    // refreshed on every page change, and when a notification is read
     useEffect(() => {
-        async function loadData() {
+        async function loadUnread() {
             try {
                 const res = await axios.get<{ unreadCount: number }>(API_URL + "/notification/unread-count", authHeader())
                 setUnread(res.data.unreadCount)
-
-                if (role == "merchant") {
-                    const zones = await axios.get<{ zones: { zoneName: string }[] }>(API_URL + "/merchants/zones", authHeader())
-                    setZoneName(zones.data.zones.map((z) => z.zoneName).join(", "))
-                }
-                else {
-                    setZoneName("All zones")
-                }
             }
             catch {
                 setUnread(0)
             }
         }
 
+        async function loadZones() {
+            if (role != "merchant") {
+                setZoneName("All zones")
+                return
+            }
+
+            try {
+                const zones = await axios.get<{ zones: { zoneName: string }[] }>(API_URL + "/merchants/zones", authHeader())
+                setZoneName(zones.data.zones.map((z) => z.zoneName).join(", "))
+            }
+            catch {
+                // the old zone names stay
+            }
+        }
+
+        // both requests start together
+        function loadData() {
+            loadUnread()
+            loadZones()
+        }
+
         loadData()
+
+        window.addEventListener("notifications-updated", loadData)
+        return () => window.removeEventListener("notifications-updated", loadData)
     }, [role, pathname])
 
     // the Escape key closes the menu
@@ -95,6 +112,7 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
 
     return (
         <div className="min-h-[calc(100vh/var(--zoom,1))] flex flex-col">
+            <PageTitle name={pageName(current, pathname)} />
 
             {/* side menu, hidden until it is opened */}
             <MenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} panel={panel} homeHref={home} sections={sections} activeHref={current?.href ?? ""}>
@@ -103,8 +121,8 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
                             <SwitchAccount href="/login?as=user" title="Switch to customer account" text="Shop with your customer number" onClick={() => setMenuOpen(false)} />
                             <div className="rounded-xl bg-gold-tint border border-gold-line p-4 mt-4">
                                 <p className="font-semibold">Need help?</p>
-                                <p className="text-[13px] text-muted my-1">Raise a complaint or contact support.</p>
-                                <Link href="/complaints" onClick={() => setMenuOpen(false)} className="text-[13px] font-semibold text-gold-text hover:underline">Open support →</Link>
+                                <p className="text-sm text-muted my-1">Raise a complaint or contact support.</p>
+                                <Link href="/complaints" onClick={() => setMenuOpen(false)} className="text-sm font-semibold text-gold-text hover:underline">Open support →</Link>
                             </div>
                         </>)
                     }
@@ -125,8 +143,8 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
                                     <Link href={(role == "admin") ? "/admin/zones" : "/merchant/profile"} className="hidden md:flex items-center gap-2 leading-tight min-w-0 hover:text-primary">
                                         <span className="text-primary"><Icon name="pin" /></span>
                                         <span className="min-w-0">
-                                            <span className="block text-[11px] text-muted">{(role == "admin") ? "Showing" : "Service zone"}</span>
-                                            <span className="block text-[13px] font-semibold truncate">{zoneName}</span>
+                                            <span className="block text-xs text-muted">{(role == "admin") ? "Showing" : "Service zone"}</span>
+                                            <span className="block text-sm font-semibold truncate">{zoneName}</span>
                                         </span>
                                     </Link>
                                 ) : (<></>)
@@ -134,19 +152,19 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
                         </div>
 
                         <Link href={home} aria-label="Shasroy Bazar dashboard">
-                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" priority />
+                            <Logo width={220} height={66} className="h-10 sm:h-13 lg:h-16 w-auto" important />
                         </Link>
 
                         <div className="flex items-center justify-end gap-1 sm:gap-2">
                             <ThemeButton />
-                            <Link href="/notifications" aria-label={unread + " unread notifications"} title="Notifications" className="relative size-11 rounded-lg flex items-center justify-center hover:bg-mint-soft">
-                                <Icon name="bell" size={23} />
-                                {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-gold text-ink text-[11px] font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
-                            </Link>
+                           <Link href="/notifications" aria-label={unread + " unread notifications"} title="Notifications" className="relative size-11 max-sm:shrink-0 max-sm:flex-col-reverse max-sm:gap-0.5 rounded-lg flex items-center justify-center hover:bg-mint-soft">
+    <Icon name="bell" size={23} />
+    {(unread > 0) ? (<span className="absolute top-0.5 right-0.5 min-w-5 h-5 max-sm:static max-sm:h-4 px-1 rounded-full bg-gold text-on-gold text-xs font-bold flex items-center justify-center">{unread}</span>) : (<></>)}
+</Link>
                             <Link href={(role == "admin") ? "/admin" : "/merchant/profile"} className="flex items-center gap-2 h-11 px-1 sm:px-2 rounded-lg hover:bg-mint-soft">
                                 <Initials name={name} round />
                                 <span className="hidden lg:block leading-tight text-left">
-                                    <span className="block text-[13px] font-semibold max-w-44 truncate">{name}</span>
+                                    <span className="block text-sm font-semibold max-w-44 truncate">{name}</span>
                                     <span className="text-xs text-primary flex items-center gap-1"><Icon name="check" size={13} />{badge}</span>
                                 </span>
                             </Link>
@@ -159,7 +177,7 @@ export default function ShellFrame({ role, name, children }: ShellFrameProps) {
                 {
                     (showTitle) ? (
                         <div className="mb-5">
-                            <p className="text-[13px] text-muted mb-2"><Link href={home} className="hover:text-primary">Dashboard</Link> <span className="mx-1">›</span> {current?.title}</p>
+                            <p className="text-sm text-muted mb-2"><Link href={home} className="hover:text-primary">Dashboard</Link> <span className="mx-1">›</span> {current?.title}</p>
                             <h1 className="text-4xl font-bold leading-tight">{current?.title}</h1>
                             <p className="text-muted">{current?.subtitle}</p>
                         </div>

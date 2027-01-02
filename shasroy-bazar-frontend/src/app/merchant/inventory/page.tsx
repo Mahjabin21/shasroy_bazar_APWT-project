@@ -1,6 +1,10 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import ListingDetail from "@/components/ListingDetail"
+import usePages from "@/hooks/usePages"
+import useFetch from "@/hooks/useFetch"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
@@ -9,7 +13,7 @@ import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
 
 export type StockForm = {
-    quantity: number,
+    quantity: string,
     reason: string,
     note: string,
 }
@@ -28,53 +32,32 @@ const LOW_STOCK = 10
 
 export default function InventoryPage() {
 
-    let [products, setProducts] = useState<Product[]>([])
-    let [selectedId, setSelectedId] = useState<number>(0)
-    let [history, setHistory] = useState<Adjustment[]>([])
-    let [reload, setReload] = useState<number>(0)
+    const [choice, setSelectedId] = useState<number>(0)
+    const list = useFetch<Product[]>("/products/my")
+    const products = (list.data ?? []).filter(p => p.listingStatus !== "REMOVED")
+    const selectedId = choice || products[0]?.listingId || 0
+    const changes = useFetch<Adjustment[]>(selectedId ? "/inventory/" + selectedId + "/history" : null)
+    const history = changes.data ?? []
 
     let [adding, setAdding] = useState<boolean>(true)
-    let [stockForm, setStockForm] = useState<StockForm>({ quantity: 0, reason: "RESTOCK", note: "" })
+    let [stockForm, setStockForm] = useState<StockForm>({ quantity: "", reason: "RESTOCK", note: "" })
     let [stockError, setStockError] = useState<string>("")
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
     let [sending, setSending] = useState<boolean>(false)
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                // the stock of a removed product can no longer be changed
-                const listed = res.data.filter((p) => p.listingStatus != "REMOVED")
-                setProducts(listed)
-
-                const id = (selectedId == 0 && listed.length > 0) ? listed[0].listingId : selectedId
-
-                if (id != 0) {
-                    setSelectedId(id)
-                    const hist = await axios.get<Adjustment[]>(API_URL + "/inventory/" + id + "/history", authHeader())
-                    setHistory(hist.data)
-                }
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload, selectedId])
-
     const selected = products.find((p) => p.listingId == selectedId)
     const stock = Number(selected?.quantityAvailable ?? 0)
     // rounded, because 0.1 + 0.2 is 0.30000000000000004 in JavaScript
-    const newStock = Math.round(((adding) ? stock + stockForm.quantity : stock - stockForm.quantity) * 100) / 100
+    const quantity = Number(stockForm.quantity)
+    const newStock = Math.round(((adding) ? stock + quantity : stock - quantity) * 100) / 100
 
     async function saveStock() {
         setSuccess("")
         setError("")
 
-        if (stockForm.quantity <= 0) {
+        if (quantity <= 0) {
             setStockError("Quantity must be more than 0")
             return
         }
@@ -85,7 +68,7 @@ export default function InventoryPage() {
         setStockError("")
 
         const body: Record<string, string | number> = {
-            quantity: (adding) ? stockForm.quantity : -stockForm.quantity,
+            quantity: (adding) ? quantity : -quantity,
             reason: stockForm.reason,
         }
         if (stockForm.note.trim()) body.note = stockForm.note.trim()
@@ -94,8 +77,9 @@ export default function InventoryPage() {
         try {
             const res = await axios.post<{ quantityAvailable: number }>(API_URL + "/inventory/" + selectedId + "/adjust", body, authHeader())
             setSuccess("Stock updated. New quantity: " + res.data.quantityAvailable)
-            setStockForm({ quantity: 0, reason: (adding) ? "RESTOCK" : "DAMAGED", note: "" })
-            setReload(reload + 1)
+            setStockForm({ quantity: "", reason: (adding) ? "RESTOCK" : "DAMAGED", note: "" })
+            list.reload()
+            changes.reload()
         }
         catch (err) {
             setError(getErrorMessage(err))
@@ -110,9 +94,16 @@ export default function InventoryPage() {
     const low = products.filter((p) => Number(p.quantityAvailable) > 0 && Number(p.quantityAvailable) < LOW_STOCK).length
 
 
+    const pager = usePages(products, 10)
+
+    const [detailId, setDetailId] = useState<number | null>(null)
+
     return (
         <div>
-            <Message success={success} error={error} />
+            {detailId !== null && <ListingDetail id={detailId} close={() => setDetailId(null)} />}
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            {(list.loading || changes.loading) && <p role="status">Loading stock...</p>}
+            <Message success={success} error={error || list.error || changes.error} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
                 <StatCard label="Total products" value={products.length} />
@@ -130,10 +121,10 @@ export default function InventoryPage() {
                         </thead>
                         <tbody>
                             {
-                                products.map((p) => (
+                                pager.shown.map((p) => (
                                     <tr key={p.listingId} className={(p.listingId == selectedId) ? "row-active" : ""}>
                                         <td><span className="flex items-center gap-2.5 font-semibold"><ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />{p.productName}</span></td>
-                                        <td className="text-muted">#{p.listingId}</td>
+                                        <td><button className="link" onClick={() => setDetailId(p.listingId)}>Stock #{p.listingId}</button></td>
                                         <td className={(Number(p.quantityAvailable) < LOW_STOCK) ? "font-semibold text-danger" : "font-semibold"}>{Number(p.quantityAvailable)}</td>
                                         <td>
                                             <div className="w-36 h-2 rounded-full bg-line">
@@ -148,7 +139,7 @@ export default function InventoryPage() {
                             }
                         </tbody>
                     </table>
-                    {(products.length == 0) ? (<p className="text-muted p-6">No products yet.</p>) : (<></>)}
+                    {(!list.loading && !list.error && products.length == 0) ? (<p className="text-muted p-6">No products yet.</p>) : (<></>)}
                 </div>
 
                 {
@@ -161,7 +152,7 @@ export default function InventoryPage() {
                                     <ProductImage name={selected.productName} category={selected.category} url={selected.productPhotoUrl} />
                                     <div>
                                         <p className="font-semibold">{selected.productName}</p>
-                                        <p className={(stock < LOW_STOCK) ? "text-[13px] font-semibold text-danger" : "text-[13px] text-muted"}>{stock} {selected.unit} left</p>
+                                        <p className={(stock < LOW_STOCK) ? "text-sm font-semibold text-danger" : "text-sm text-muted"}>{stock} {selected.unit} left</p>
                                     </div>
                                 </div>
 
@@ -171,7 +162,7 @@ export default function InventoryPage() {
                                 </div>
 
                                 <label className="label">Quantity</label>
-                                <input className="input w-full" type="number" min="0" step="0.01" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: Number(e.target.value) })}></input>
+                                <input className="input w-full" type="number" min="0" step="0.01" placeholder="0" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}></input>
                                 <span className="error-text">{stockError}</span>
 
                                 <label className="label mt-4">Reason</label>
@@ -189,7 +180,7 @@ export default function InventoryPage() {
 
                             <div className="card p-6">
                                 <h2 className="text-xl font-bold mb-2">Recent stock movement</h2>
-                                {(history.length == 0) ? (<p className="text-muted">No changes yet.</p>) : (<></>)}
+                                {(!changes.loading && history.length == 0) ? (<p className="text-muted">No changes yet.</p>) : (<></>)}
                                 {
                                     history.slice(0, 6).map((h) => (
                                         <div key={h.id} className="flex justify-between gap-3 border-b border-line last:border-0 py-3">

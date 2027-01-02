@@ -7,17 +7,23 @@ import CheckoutSteps from "@/components/CheckoutSteps"
 import ProductImage from "@/components/ProductImage"
 import Icon from "@/components/Icon"
 import Stepper from "@/components/Stepper"
+import ListState from "@/components/ListState"
+import { useToast } from "@/components/Toast"
 
 
 // Step 1 of ordering: review the items
 export default function CartPage() {
 
+    const showToast = useToast()
+
     let [cart, setCart] = useState<CartItem[]>([])
+    let [loaded, setLoaded] = useState<boolean>(false)
 
     useEffect(() => {
         function loadData() {
             // the cart lives in this browser
             setCart(getCart())
+            setLoaded(true)
         }
 
         loadData()
@@ -33,9 +39,14 @@ export default function CartPage() {
         let updated = cart.filter((c, i) => i != index)
         setCart(updated)
         saveCart(updated)
+        showToast(cart[index].name + " removed from your cart.")
     }
 
     const total = cart.reduce((sum, c) => sum + c.price * c.quantity, 0)
+
+    if (!loaded) {
+        return (<ListState loading={true} count={0} emptyText="" />)
+    }
 
 
     return (
@@ -57,7 +68,7 @@ export default function CartPage() {
                             {
                                 cart.map((c, index) => (
                                     <div key={c.type + c.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 mx-5 py-4 border-b border-line last:border-0">
-                                        <ProductImage name={(c.type == "bundle") ? "" : c.name} className="size-20 bg-cream" />
+                                        <ProductImage name={(c.type == "bundle") ? "" : c.name} sizes="80px" className="size-20 bg-cream" />
                                         <div className="flex-1 min-w-32">
                                             <p className="text-base font-semibold">{c.name}</p>
                                             <p className="text-xs text-muted">{(c.type == "bundle") ? "Bundle" : "Product"} · ৳{c.price.toFixed(2)} each</p>

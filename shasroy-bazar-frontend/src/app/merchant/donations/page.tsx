@@ -1,16 +1,22 @@
 "use client"
-import { useEffect, useState } from "react"
+
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import { API_URL, authHeader } from "@/lib/api"
 import { Donation, Product } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
+import ListState from "@/components/ListState"
+import SubmitButton from "@/components/SubmitButton"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
 
 export type FormData = {
     listing_id: number,
     zone_id: number,
-    quantity: number,
+    quantity: string,   // as typed: empty shows the example text
 }
 
 export type ErrorData =
@@ -30,37 +36,21 @@ export type MerchantZone = {
 
 export default function MerchantDonationsPage() {
 
-    let [products, setProducts] = useState<Product[]>([])
-    let [zones, setZones] = useState<MerchantZone[]>([])
-    let [donations, setDonations] = useState<Donation[]>([])
-    let [reload, setReload] = useState<number>(0)
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
 
-    let [formData, setFormData] = useState<FormData>({ listing_id: 0, zone_id: 0, quantity: 1 })
+    // only approved, active listings can be donated
+    const productList = useFetch<Product[]>("/products/my")
+    const products = (productList.data ?? []).filter((p) => p.moderationStatus == "APPROVED" && p.listingStatus == "ACTIVE")
+
+    const zoneList = useFetch<{ zones: MerchantZone[] }>("/merchants/zones")
+    const zones = (zoneList.data?.zones ?? []).filter((z) => z.zoneStatus == "active")
+
+    const list = useFetch<Donation[]>("/donations/merchant-donations")
+    const donations = list.data ?? []
+
+    let [formData, setFormData] = useState<FormData>({ listing_id: 0, zone_id: 0, quantity: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
-    let [sending, setSending] = useState<boolean>(false)
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const prod = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                // only approved, active listings can be donated
-                setProducts(prod.data.filter((p) => p.moderationStatus == "APPROVED" && p.listingStatus == "ACTIVE"))
-
-                const z = await axios.get<{ zones: MerchantZone[] }>(API_URL + "/merchants/zones", authHeader())
-                setZones(z.data.zones.filter((x) => x.zoneStatus == "active"))
-
-                const res = await axios.get<Donation[]>(API_URL + "/donations/merchant-donations", authHeader())
-                setDonations(res.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [reload])
 
     const Validate = () => {
 
@@ -74,13 +64,15 @@ export default function MerchantDonationsPage() {
             errorObj.zone_id = "Choose a service zone"
         }
 
-        if (formData.quantity < 1) {
-            errorObj.quantity = "Quantity must be at least 1"
+        const quantity = Number(formData.quantity)
+
+        if (!Number.isInteger(quantity) || quantity < 1) {
+            errorObj.quantity = "Quantity must be a whole number of at least 1"
         }
         else {
             const product = products.find((p) => p.listingId == formData.listing_id)
 
-            if (product && formData.quantity > Number(product.quantityAvailable)) {
+            if (product && quantity > Number(product.quantityAvailable)) {
                 errorObj.quantity = "Only " + Number(product.quantityAvailable) + " in stock"
             }
         }
@@ -91,33 +83,35 @@ export default function MerchantDonationsPage() {
     }
 
     const sendData = async () => {
-        setSuccess("")
-        setError("")
-        setSending(true)
+        clearError()
 
-        try {
-            await axios.post(API_URL + "/donations/merchant-donate", formData, authHeader())
-            setSuccess("Donation submitted. An administrator will allocate it to a verified organization.")
-            setFormData({ ...formData, listing_id: 0, quantity: 1 })
-            setReload(reload + 1)
+        // useSend stops a second click, which would create a second donation
+        if (!Validate()) {
+            return
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
-        finally {
-            setSending(false)
+
+        const ok = await send(() => axios.post(API_URL + "/donations/merchant-donate", { ...formData, quantity: Number(formData.quantity) }, authHeader()))
+
+        if (ok) {
+            showToast("Donation submitted. An administrator will allocate it to a verified organisation.")
+            setFormData({ ...formData, listing_id: 0, quantity: "" })
+            list.reload()
+            productList.reload()
         }
     }
+
+    const delivered = donations.filter((d) => d.donation_status == "delivered")
+    const waiting = donations.filter((d) => d.donation_status == "pending" || d.donation_status == "allocated")
+    const helped = new Set(donations.filter((d) => d.allocatedOrg).map((d) => d.allocatedOrg?.org_id))
 
 
     return (
         <div>
-            <Message success={success} error={error} />
-
+            {/* a number that is not loaded is shown as "...", because 0 would be wrong */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
-                <StatCard label="Units donated" value={donations.filter((d) => d.donation_status == "delivered").reduce((sum, d) => sum + Number(d.quantity), 0)} color="mint" />
-                <StatCard label="Organisations helped" value={new Set(donations.filter((d) => d.allocatedOrg).map((d) => d.allocatedOrg?.org_id)).size} />
-                <StatCard label="Waiting" value={donations.filter((d) => d.donation_status == "pending" || d.donation_status == "allocated").length} color="gold" />
+                <StatCard label="Units donated" value={(list.data) ? delivered.reduce((sum, d) => sum + Number(d.quantity), 0) : "..."} color="mint" />
+                <StatCard label="Organisations helped" value={(list.data) ? helped.size : "..."} />
+                <StatCard label="Waiting" value={(list.data) ? waiting.length : "..."} color="gold" />
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_440px] gap-6 items-start">
@@ -130,7 +124,7 @@ export default function MerchantDonationsPage() {
                         <tbody>
                             {
                                 donations.map((d) => (
-                                    <tr key={d.donation_id}>
+                                    <tr key={d.donation_id} data-item={d.donation_id}>
                                         <td className="font-semibold">#{d.donation_id}</td>
                                         <td className="font-semibold">{d.allocatedOrg?.org_name ?? "Not allocated yet"}</td>
                                         <td className="text-muted">{d.listing.productName} × {Number(d.quantity)} {d.listing.unit}</td>
@@ -143,48 +137,49 @@ export default function MerchantDonationsPage() {
                             }
                         </tbody>
                     </table>
-                    {(donations.length == 0) ? (<p className="text-muted p-6">No donations yet.</p>) : (<></>)}
+                    <ListState loading={list.loading} error={list.error} count={donations.length} emptyText="No donations yet." onRetry={list.reload} />
                 </div>
 
-                <form className="card p-6" onSubmit={(e) => {
-                    e.preventDefault()
-
-                    // a second click while sending would create a second donation
-                    if (!sending && Validate()) {
-                        sendData()
-                    }
-
-                }}>
+                <form className="card p-5 sm:p-6" onSubmit={(e) => { e.preventDefault(); sendData() }}>
                     <h2 className="text-xl font-bold mb-1">Donate food</h2>
                     <p className="text-muted mb-4">Pick near-expiry items that are still safe to eat. An administrator sends them to a verified organisation.</p>
 
-                    <label className="label">Product</label>
-                    <select className="input w-full" value={formData.listing_id} onChange={(e) => setFormData({ ...formData, listing_id: Number(e.target.value) })}>
-                        <option value={0}>-- choose --</option>
+                    <Message error={error} />
+
+                    <label className="label" htmlFor="listing_id">Product</label>
+                    <select id="listing_id" className="input w-full" value={formData.listing_id} onChange={(e) => setFormData({ ...formData, listing_id: Number(e.target.value) })}>
+                        <option value={0}>{(productList.loading && products.length == 0) ? "Loading..." : "-- choose --"}</option>
                         {
                             products.map((p) => (
                                 <option key={p.listingId} value={p.listingId}>{p.productName} ({Number(p.quantityAvailable)} {p.unit})</option>
                             ))
                         }
                     </select>
-                    <span className="error-text">{errorData.listing_id}</span>
+                    <span className="error-text" role="alert">{errorData.listing_id}</span>
 
-                    <label className="label mt-4">Service zone</label>
-                    <select className="input w-full" value={formData.zone_id} onChange={(e) => setFormData({ ...formData, zone_id: Number(e.target.value) })}>
-                        <option value={0}>-- choose --</option>
+                    <label className="label mt-4" htmlFor="zone_id">Service zone</label>
+                    <select id="zone_id" className="input w-full" value={formData.zone_id} onChange={(e) => setFormData({ ...formData, zone_id: Number(e.target.value) })}>
+                        <option value={0}>{(zoneList.loading && zones.length == 0) ? "Loading..." : "-- choose --"}</option>
                         {
                             zones.map((z) => (
                                 <option key={z.zoneId} value={z.zoneId}>{z.zoneName}</option>
                             ))
                         }
                     </select>
-                    <span className="error-text">{errorData.zone_id}</span>
+                    <span className="error-text" role="alert">{errorData.zone_id}</span>
+                    {
+                        (productList.error || zoneList.error) ? (
+                            <p className="error-text" role="alert">
+                                {productList.error || zoneList.error} <button type="button" className="link" onClick={() => { productList.reload(); zoneList.reload() }}>Try again</button>
+                            </p>
+                        ) : (<></>)
+                    }
 
-                    <label className="label mt-4">Quantity</label>
-                    <input className="input w-full" type="number" min="1" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: Number(e.target.value) })}></input>
-                    <span className="error-text">{errorData.quantity}</span>
+                    <label className="label mt-4" htmlFor="quantity">Quantity</label>
+                    <input id="quantity" className="input w-full" type="number" min="0" step="any" placeholder="e.g. 2" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}></input>
+                    <span className="error-text" role="alert">{errorData.quantity}</span>
 
-                    <input className="btn btn-primary w-full mt-5" type="submit" disabled={sending} value={(sending) ? "Sending..." : "Send donation request"}></input>
+                    <SubmitButton text="Send donation request" sending={sending} sendingText="Sending..." className="btn btn-primary w-full mt-5" />
                 </form>
             </div>
         </div>

@@ -14,6 +14,7 @@ import {
   ProductListingStatus,
 } from '../products/entities/product.entity.js';
 import { PaymentEntity } from '../payment/entities/payment.entity.js';
+import { todayInDhaka } from '../common/today.js';
 
 // Administration and monitoring (FR-63 .. FR-68) added by the FR audit.
 // Kept separate from AdministratorService so existing code is unchanged.
@@ -193,15 +194,13 @@ export class AdminManagementService {
       );
     }
     if (newStatus === ProductListingStatus.ACTIVE) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (String(product.expiryDate) < today) {
+      if (String(product.expiryDate) < todayInDhaka()) {
         throw new BadRequestException('An expired listing cannot be restored');
       }
     }
     product.listingStatus = newStatus;
-    if (reason !== null) {
-      product.reviewReason = reason;
-    }
+    // a restored listing has no reason, so the old one goes away
+    product.reviewReason = reason;
     product.reviewedAt = new Date();
     await this.productRepository.save(product);
     await this.notificationService.notifyMerchant(
@@ -209,6 +208,7 @@ export class AdminManagementService {
       `LISTING_${newStatus}`,
       'Listing status changed',
       `Your listing "${product.productName}" is now ${newStatus}.${reason ? ' Reason: ' + reason : ''}`,
+      listingId,
     );
     return {
       message: `Listing ${listingId} is now ${newStatus}`,

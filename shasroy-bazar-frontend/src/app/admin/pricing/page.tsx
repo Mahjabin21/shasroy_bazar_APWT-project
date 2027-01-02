@@ -1,4 +1,6 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import usePages from "@/hooks/usePages"
 import { useEffect, useState } from "react"
 import axios from "axios"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
@@ -20,7 +22,7 @@ export type DiscountRule = {
 
 export type RuleForm = {
     category: string,
-    discountPercent: number,
+    discountPercent: string,
 }
 
 
@@ -38,13 +40,18 @@ export default function AdminPricingPage() {
     let [defaultPercent, setDefaultPercent] = useState<number>(0)
     let [reload, setReload] = useState<number>(0)
 
-    let [ruleForm, setRuleForm] = useState<RuleForm>({ category: "", discountPercent: 75 })
+    let [ruleForm, setRuleForm] = useState<RuleForm>({
+    category: "",
+    discountPercent: "75"
+})
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
     let [sending, setSending] = useState<boolean>(false)
 
+    const [loading, setLoading] = useState(true)
     useEffect(() => {
+        let active = true
         async function loadData() {
             try {
                 const r = await axios.get<{ defaultPercentWhenNoRule: number, rules: DiscountRule[] }>(API_URL + "/pricing/discount-rules", authHeader())
@@ -56,7 +63,8 @@ export default function AdminPricingPage() {
             }
         }
 
-        loadData()
+        void loadData().finally(() => { if (active) setLoading(false) })
+        return () => { active = false }
     }, [reload])
 
     // fills in the price form and moves to it
@@ -75,19 +83,21 @@ export default function AdminPricingPage() {
         setSuccess("")
         setError("")
 
-        if (ruleForm.discountPercent < 70 || ruleForm.discountPercent > 80) {
+        const discount = Number(ruleForm.discountPercent)
+
+        if (discount < 70 || discount > 80) {
             setError("The discount must be between 70% and 80%.")
             return
         }
 
-        const body: Record<string, string | number> = { discountPercent: ruleForm.discountPercent }
+        const body: Record<string, string | number> = { discountPercent: discount }
         if (ruleForm.category.trim()) body.category = ruleForm.category.trim()
         setSending(true)
 
         try {
             await axios.post(API_URL + "/pricing/discount-rules", body, authHeader())
             setSuccess("Discount rule saved.")
-            setRuleForm({ category: "", discountPercent: 75 })
+            setRuleForm({ category: "", discountPercent: "75" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -99,8 +109,12 @@ export default function AdminPricingPage() {
     }
 
 
+    const pager = usePages(rules, 10)
+
     return (
         <div>
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            {loading && <p role="status">Loading...</p>}
             <p className="text-muted mb-6">
                 System price = market price − discount. The price printed on the pack (MRP) is used first, then the market price below.
                 Without a price the listing waits. Merchants cannot set their own selling price.
@@ -124,7 +138,7 @@ export default function AdminPricingPage() {
 
                         <div className="flex gap-2 mb-2">
                             <input className="input flex-1 min-w-0" type="text" placeholder="Category (empty = all)" value={ruleForm.category} onChange={(e) => setRuleForm({ ...ruleForm, category: e.target.value })}></input>
-                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: Number(e.target.value) })}></input>
+                            <input className="input w-24" type="number" min="70" max="80" value={ruleForm.discountPercent} onChange={(e) => setRuleForm({ ...ruleForm, discountPercent: e.target.value })}></input>
                             <span className="self-center">%</span>
                         </div>
                         <button className="btn btn-primary" disabled={sending} onClick={addRule}>Save rule</button>
@@ -134,7 +148,7 @@ export default function AdminPricingPage() {
                             <thead><tr><th className="py-1">Category</th><th className="text-right">Discount</th></tr></thead>
                             <tbody>
                                 {
-                                    rules.map((r) => (
+                                    pager.shown.map((r) => (
                                         <tr key={r.ruleId}>
                                             <td className="py-1">{r.category ?? "all categories"}</td><td className="text-right">{Number(r.discountPercent)}%</td>
                                         </tr>

@@ -21,6 +21,7 @@ Found a problem? Tell Maisha privately. Do not write it in a public issue. Test 
 - [ ] Prices, amounts and statuses come from the database, never from the page
 - [ ] Open to everyone? Then it needs a rate limit
 - [ ] Logs hold no codes, PINs, tokens, emails or phone numbers
+- [ ] Changes something as admin? Then it needs a line in `src/action-log/action-list.ts`
 
 ## eKYC: attacks we tried
 
@@ -59,6 +60,27 @@ Each one has a test in `test/admin-pages.e2e-spec.ts`.
 | Open orders, refunds, payments, limits or reports without a login, or as a customer | Refused by the login and role guards |
 | Save a purchase limit for one product 8 times at once (most got a server error) | The product row is locked, so there is one limit and no error |
 | Send a limit or a product id that is too large for the database | Refused by the DTO before the database is used |
+
+## Admin decisions: attacks we tried
+
+Donations, organisations, advertisements and complaints. Each one has a test in `test/admin-decisions.e2e-spec.ts`.
+
+| Attack | Protection |
+| --- | --- |
+| Allocate and reject one donation at the same moment (both counted, and the store got the stock of given food back) | The donation row is locked, so the first decision counts |
+| Two administrators decide about one organisation or take one complaint at once | The same lock, one history row and one notification |
+| Give food to an organisation after it expired while the donation was waiting | The expiry date is checked again when it is allocated |
+| Delete an organisation that has donations or advertisements, also while a donation is given to it | Refused with a message, the records stay |
+| A review reason that is a number, a list, only spaces or very long (some gave a server error) | Refused by the DTO before the database is used |
+| A complaint with an evidence link that is not a web page, for the administrator to click on | Only `http://` and `https://` links are accepted |
+| Decide or read the admin lists as a customer, as a merchant or without a login | Refused by the login and role guards |
+
+## Admin action log (NFR-13)
+
+- Every action of an admin that changes something is recorded: who, what, when, the status before and after, and the reason
+- The record is written before the action. Without a record the action does not run
+- The API can only read the log. The reason is stored, but no NID number, password or phone number
+- A new admin route needs a line in `src/action-log/action-list.ts`. A test fails when it is missing
 
 ## Orders: attacks we tried
 
@@ -132,6 +154,12 @@ Each one has a test in `test/payments.e2e-spec.ts`.
 | Send the same payment request 5 times at once | The order row is locked first, so there is one payment, and every request gets the same answer |
 | Send 5 different payments for one order at once | The same lock: one is accepted, the others are refused |
 | Pay someone else's order, or reuse the reference of their payment | The order is found only together with the customer from the login token |
+
+## One browser for several people
+
+| Attack | Protection |
+| --- | --- |
+| The next person in the same tab sees the donations, advertisements or cart of the person who logged out | Login and logout load the whole site again, which empties the pages in memory. Every customer has their own cart |
 
 ## Known risks
 

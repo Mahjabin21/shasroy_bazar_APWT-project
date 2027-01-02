@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import axios from "axios"
 import Link from "next/link"
 import { cookies } from "next/headers"
@@ -13,6 +14,7 @@ import LineChart from "@/components/LineChart"
 import ScatterChart from "@/components/ScatterChart"
 import PieChart from "@/components/PieChart"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
 
 type PendingEkyc = {
     ekycId: number,
@@ -33,7 +35,16 @@ type Request = {
 // SSR: everything is fetched on the server on every request, with the admin's login cookie
 export const instant = false
 
-export default async function AdminDashboard() {
+export default function AdminDashboard() {
+    return (
+        <Suspense fallback={<div className="card"><ListState loading={true} count={0} emptyText="" /></div>}>
+            <Dashboard />
+        </Suspense>
+    )
+}
+
+
+async function Dashboard() {
 
     const token = (await cookies()).get("token")?.value ?? ""
 
@@ -49,29 +60,26 @@ export default async function AdminDashboard() {
     let error: string = ""
 
     try {
-        const r = await axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token))
+        // all eight requests start together: the page waits for the slowest one, not for the sum
+        const [r, m, e, o, a, all, pay, p] = await Promise.all([
+            axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token)),
+            axios.get<{ merchants: Merchant[] }>(API_URL + "/administrator/merchants/pending", authHeader(token)),
+            axios.get<{ applications: PendingEkyc[] }>(API_URL + "/administrator/ekyc/pending", authHeader(token)),
+            axios.get<Organization[]>(API_URL + "/organizations", authHeader(token)),
+            axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token)),
+            axios.get<Order[]>(API_URL + "/orders", authHeader(token)),
+            axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } }),
+            // the backend sends at most 100 products, so ask for the ones that expire first
+            axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100, sortBy: "expiryDate", sortOrder: "ASC" } }),
+        ])
+
         report = r.data
-
-        const m = await axios.get<{ merchants: Merchant[] }>(API_URL + "/administrator/merchants/pending", authHeader(token))
         merchants = m.data.merchants
-
-        const e = await axios.get<{ applications: PendingEkyc[] }>(API_URL + "/administrator/ekyc/pending", authHeader(token))
         ekyc = e.data.applications
-
-        const o = await axios.get<Organization[]>(API_URL + "/organizations", authHeader(token))
         organizations = o.data
-
-        const a = await axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token))
         ads = a.data
-
-        const all = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = all.data
-
-        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
         payments = pay.data.payments
-
-        // the backend sends at most 100 products, so ask for the ones that expire first
-        const p = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(token), params: { limit: 100, sortBy: "expiryDate", sortOrder: "ASC" } })
         products = p.data.items
         productCount = p.data.pagination.total
     }
@@ -123,7 +131,7 @@ export default async function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
                     <h2 className="text-[28px] font-bold leading-tight">Welcome back, Admin</h2>
-                    {(error) ? (<></>) : (<p className="text-[15px] text-muted">{waiting} verification(s) are waiting for your review.</p>)}
+                    {(error) ? (<></>) : (<p className="text-base text-muted">{waiting} verification(s) are waiting for your review.</p>)}
                 </div>
                 <Link href="/admin/reports" className="btn btn-primary ml-auto">View report</Link>
             </div>

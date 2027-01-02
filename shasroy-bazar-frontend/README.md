@@ -65,7 +65,7 @@ VALUES ('System Admin', 'admin@shasroy.com', '<hash from above>', 'super', 'acti
 | Public | `/`, `/login`, `/register` | static / CSR |
 | Customer | `/customer` dashboard, `ekyc`, `zone`, `products`, `products/[id]`, `bundles`, `cart`, `checkout`, `orders`, `orders/[id]`, `orders/[id]/pay`, `payments`, `refunds`, `donations`, `organization`, `advertisements`, `become-merchant` | CSR, product details **SSR** |
 | Merchant | `/merchant` dashboard, `profile`, `products` (with the add form), `products/[id]`, `inventory`, `expiry`, `pricing`, `bundles`, `orders`, `donations` | CSR |
-| Admin | `/admin` dashboard, `ekyc`, `merchants`, `products`, `users`, `zones`, `pricing`, `purchase-limits`, `expiry`, `orders`, `payments`, `refunds`, `donations`, `organizations`, `advertisements`, `complaints`, `reports` | CSR, dashboard and reports **SSR** |
+| Admin | `/admin` dashboard, `ekyc`, `merchants`, `products`, `users`, `zones`, `pricing`, `purchase-limits`, `expiry`, `orders`, `payments`, `refunds`, `donations`, `organizations`, `advertisements`, `complaints`, `reports`, `action-log` | CSR, dashboard and reports **SSR** |
 | Customer + Merchant | `/complaints` | CSR |
 | Everyone logged in | `/notifications` | CSR |
 
@@ -97,11 +97,21 @@ The charts are our own components, drawn with plain SVG and Tailwind (no chart p
 
 `src/lib/chartData.ts` prepares the numbers and `src/lib/chartColors.ts` gives every status its colour.
 
-## 8. Screen size
+## 8. Screen and text size
 
-Laptop and PC pages are designed for a 1920 x 1080 screen. A small script in `src/app/layout.tsx`
-scales the whole page to the screen width (for example 80% on a 1536 px screen), so every desktop
-shows the same layout. Below 1280 px (tablets and phones) the normal responsive layout is used.
+The pages use their own layout for every width, from 360 px phones to big screens. On screens wider
+than 1920 px, a small script in `src/app/layout.tsx` scales the whole page up. It never scales a page
+down, because that makes the text too small to read.
+
+Text sizes are set once, in `@theme` of `src/app/globals.css`. Use only these classes, never
+`text-[13px]`:
+
+| Class | Size | For |
+|---|---|---|
+| `text-xs` | 14px | Notes, table headings, badges |
+| `text-sm` | 15px | Labels, tables, buttons |
+| `text-base` | 16px | Normal text and inputs |
+| `text-lg` and bigger | 18px and more | Headings |
 
 ## 9. Light and dark theme
 
@@ -121,7 +131,7 @@ Products show the merchant's photo link. Without a photo, `src/lib/foodArt.ts` p
 (Unsplash, free licence; sources in `public/photos/LICENSE.txt`). The banners and category tiles use the same photos. Fonts: DM Sans and Frank Ruhl Libre (SIL Open Font License).
 
 In Figma but not built, because the backend has no route for them: merchant Payouts, merchant Advertisements
-(ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map, file upload.
+(ads belong to organisations), admin Settings, OTP login, forgot password, "Request changes", zone map.
 
 ## 11. Shared parts
 
@@ -141,6 +151,7 @@ Use these on every page, so all pages work and look the same. Working examples: 
 | `Modal` | Show details in a window |
 | `ListState` | Loading, error with "Try again", and empty message under a table or cards |
 | `SubmitButton` | Main button of a form; it is off while sending |
+| `ShowItem` | Already on every page. Keep `data-item` and `data-item-open` on the rows, so a notification can open its own item. New notification type: add its page in `lib/notificationLinks.ts` |
 
 ```tsx
 const { data, loading, error, reload } = useFetch<Zone[]>("/service-zones")
@@ -161,4 +172,50 @@ async function save() {
 
 - Login is stored in cookies (not httpOnly) so both client pages and server pages can read it.
 - `prefer-const` is turned off in `eslint.config.mjs` because the course style is `let [x, setX] = useState()`.
-- Photos and documents are entered as links, because the backend stores URLs (it has no file upload).
+- The expiry photo uses a file picker. Other photo and document fields still use links.
+
+## 13. Merchant expiry photos
+
+The Next.js server needs CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.
+Set them in the frontend .env.local or the frontend hosting dashboard, then restart Next.js.
+Keep all three server-side. EXPIRY_API_URL optionally overrides the Nest origin for server requests
+inside containers. The default uses NEXT_PUBLIC_API_URL or http://localhost:3000.
+Use the normal Cloudinary delivery domain. No unsigned preset is needed.
+
+The file picker sends the selected JPEG or PNG (at most 3 MiB) to POST /api/expiry-photo.
+The route checks the bearer token through the merchant-only Nest profile endpoint and signs
+a Cloudinary upload. Only the returned URL is saved through the existing product API.
+An edit can keep the old URL. Uploaded photos are accessible by URL. Upload product labels only.
+Abandoned or replaced images remain in the expiry folder. Review unused assets and set storage
+alerts and request limits before public use. Existing product API clients can still submit URLs.
+
+## 14. Optimization
+
+| What | How |
+| --- | --- |
+| Requests start together | The customer home page and the admin dashboard, reports and expiry pages no longer wait for one answer before asking for the next |
+| Photos in the right size | `ProductImage` uses `next/image`. Give `sizes` (how wide the photo is on the page), so a small place gets a small copy. Only the visible logo and banner are downloaded |
+| Caching | Our own photos and logos are kept for a day (`images.minimumCacheTTL` in `next.config.ts`). Pages and API answers are never kept, because they can hold private data |
+| `next/dynamic` | The admin edit and revenue windows load when they are opened; the charts at the bottom of a page load after the rest |
+| No jumping | The merchant products and bundles lists keep their place while they load |
+| Browser tab titles | `PageTitle`. The two page frames use it with the menu name, so a new menu page gets its title by itself |
+
+Measured on 2 January 2027 with the production build on one computer, demo data, Chrome as a slow phone
+(1.6 Mbit/s, 150 ms delay, processor 4 times slower), middle value of 3 runs.
+
+| Page | Value | Before | After |
+| --- | --- | --- | --- |
+| Customer home | All data loaded | 4.2 s | 3.1 s |
+| Customer home | Largest part visible (LCP) | 2.9 s | 2.3 s |
+| Product page | All data loaded | 3.0 s | 2.5 s |
+| Merchant products | Images | 356 KB | 48 KB |
+| Merchant products | Layout shift (CLS, good is below 0.1) | 0.33 | 0.09 |
+| Merchant bundles | Layout shift (CLS) | 0.25 | 0.03 |
+| Admin dashboard | Complete, backend 150 ms away (added delay) | 1.33 s | 0.25 s |
+| Admin reports | Complete, backend 150 ms away (added delay) | 1.01 s | 0.22 s |
+| Home page | Lighthouse performance / accessibility | 95 / 98 | 96 / 100 |
+| Login | Lighthouse performance / accessibility | 97 / 100 | 100 / 100 |
+
+Not better: the JavaScript per page is about the same (190 to 240 KB), because most of it is React, Next.js and axios.
+On merchant bundles the largest part is visible later (0.8 s before, 1.7 s after), because the list now keeps its
+place and the form below it is no longer the first thing on a phone screen.

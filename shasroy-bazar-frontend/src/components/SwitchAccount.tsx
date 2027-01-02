@@ -18,7 +18,7 @@ export default function SwitchAccount({ href, title, text, onClick }: SwitchAcco
             <span className="text-gold-text"><Icon name="store" /></span>
             <span>
                 <span className="block font-semibold">{title}</span>
-                <span className="block text-[13px] text-muted">{text}</span>
+                <span className="block text-sm text-muted">{text}</span>
             </span>
         </Link>
     )

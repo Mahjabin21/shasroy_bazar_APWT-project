@@ -1,14 +1,24 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
+import dynamic from "next/dynamic"
+import { API_URL, authHeader } from "@/lib/api"
 import { Advertisement } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
 import StatCard from "@/components/StatCard"
 import Tabs from "@/components/Tabs"
 import InfoGrid from "@/components/InfoGrid"
+import ListState from "@/components/ListState"
+import ConfirmModal from "@/components/ConfirmModal"
+import { useToast } from "@/components/Toast"
+import useFetch from "@/hooks/useFetch"
+import useSend from "@/hooks/useSend"
+
+// windows: their code is loaded when one is opened
+const EditAdvertisement = dynamic(() => import("./EditAdvertisement"))
+const RevenueDetails = dynamic(() => import("./RevenueDetails"))
 
 export type Review = {
     review_id: number,
@@ -30,89 +40,109 @@ export type Revenue = {
 }
 
 
+type Decision = {
+    action: string,     // the word in the backend address
+    title: string,
+    text: string,
+    done: string,
+    tab: string,        // where the advertisement is after it
+}
+
+// Every review needs a reason
+const decisions: Record<string, Decision> = {
+    approve: { action: "approve", title: "Approve", text: "The organisation sees your note.", done: "approved", tab: "Approved" },
+    reject: { action: "reject", title: "Reject", text: "The organisation sees your reason. This cannot be undone.", done: "rejected", tab: "Others" },
+    suspend: { action: "suspend", title: "Suspend", text: "The organisation sees your reason. This cannot be undone.", done: "suspended", tab: "Others" },
+    remove: { action: "remove", title: "Remove", text: "The organisation sees your reason. This cannot be undone.", done: "removed", tab: "Others" },
+}
+
+
 export default function AdminAdvertisementsPage() {
 
-    let [ads, setAds] = useState<Advertisement[]>([])
-    let [revenue, setRevenue] = useState<Revenue[]>([])
-    let [history, setHistory] = useState<{ adId: number, rows: Review[] } | null>(null)
+    const showToast = useToast()
+    const { sending, error, send, clearError } = useSend()
+
+    const list = useFetch<Advertisement[]>("/advertisements")
+    const ads = list.data ?? []
+
+    const revenueList = useFetch<Revenue[]>("/advertising-revenue")
+    const revenue = revenueList.data ?? []
+
     let [tab, setTab] = useState<string>("Pending")
     let [selectedId, setSelectedId] = useState<number>(0)
-    let [reason, setReason] = useState<string>("")
-    let [reload, setReload] = useState<number>(0)
-    let [success, setSuccess] = useState<string>("")
-    let [error, setError] = useState<string>("")
+    let [decision, setDecision] = useState<Decision | null>(null)
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const a = await axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader())
-                setAds(a.data)
+    // the advertisement whose review history is open
+    let [historyId, setHistoryId] = useState<number>(0)
+    const history = useFetch<Review[]>((historyId == 0) ? null : "/advertisements/" + historyId + "/review-history")
 
-                const r = await axios.get<Revenue[]>(API_URL + "/advertising-revenue", authHeader())
-                setRevenue(r.data)
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
+    // the advertisement in the "edit" window and the record in the "revenue" window
+    let [editing, setEditing] = useState<Advertisement | null>(null)
+    let [revenueId, setRevenueId] = useState<number>(0)
 
-        loadData()
-    }, [reload])
-
-    // action is "approve", "reject", "suspend" or "remove"; every review needs a reason
-    async function review(ad: Advertisement, action: string) {
-        if (reason.trim().length == 0) {
-            setSuccess("")
-            setError("A reason is required.")
-            return
-        }
-
-        setSuccess("")
-        setError("")
-
-        try {
-            await axios.patch(API_URL + "/advertisements/" + action + "-advertisement/" + ad.ad_id, { reason: reason.trim() }, authHeader())
-            setReason("")
-            setSuccess(ad.campaign_name + ": " + action + " done.")
-            setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+    function openAd(id: number) {
+        setSelectedId(id)
+        setHistoryId(0)
+        clearError()
     }
 
-    async function showHistory(adId: number) {
-        try {
-            const res = await axios.get<Review[]>(API_URL + "/advertisements/" + adId + "/review-history", authHeader())
-            setHistory({ adId: adId, rows: res.data })
+    async function review(ad: Advertisement, chosen: Decision, reason: string) {
+        setSelectedId(ad.ad_id)
+
+        const ok = await send(() => axios.patch(API_URL + "/advertisements/" + chosen.action + "-advertisement/" + ad.ad_id, { reason: reason }, authHeader()))
+
+        if (ok) {
+            setDecision(null)
+            setHistoryId(0)
+            setTab(chosen.tab)
+            showToast(ad.campaign_name + " " + chosen.done + ".")
         }
-        catch (err) {
-            setError(getErrorMessage(err))
-        }
+
+        // also after an error: another admin may have decided already
+        list.reload()
     }
 
     const totalRevenue = revenue.reduce((sum, r) => sum + Number(r.amount), 0)
 
+    // a number that is not loaded is shown as "...", because 0 would be wrong
+    const countOf = (status: string) => (list.data) ? ads.filter((a) => a.ad_status == status).length : "..."
+
     const shown = ads.filter((a) => (tab == "Others") ? a.ad_status != "pending" && a.ad_status != "approved" : a.ad_status == tab.toLowerCase())
-    const selected = shown.find((a) => a.ad_id == selectedId) ?? shown[0]
+
+    // nothing picked yet: show the first one. A picked advertisement that moved to another tab is not
+    // replaced, so a second click never decides about the next one
+    const selected = (selectedId == 0) ? shown[0] : shown.find((a) => a.ad_id == selectedId)
 
 
     return (
         <div>
-            <Message success={success} error={error} />
+            {
+                (selected && decision) ? (
+                    <ConfirmModal title={decision.title + " " + selected.campaign_name + "?"} text={decision.text}
+                        confirmText={decision.title + " ad"} askReason good={decision.action == "approve"} sending={sending} error={error}
+                        onConfirm={(reason) => review(selected, decision, reason)}
+                        onClose={() => { setDecision(null); clearError() }} />
+                ) : (<></>)
+            }
+
+            {(editing) ? (<EditAdvertisement ad={editing} onClose={() => { setEditing(null); list.reload(); revenueList.reload() }} />) : (<></>)}
+            {(revenueId != 0) ? (<RevenueDetails id={revenueId} onClose={() => setRevenueId(0)} />) : (<></>)}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
-                <StatCard label="Waiting for approval" value={ads.filter((a) => a.ad_status == "pending").length} color="gold" />
-                <StatCard label="Approved" value={ads.filter((a) => a.ad_status == "approved").length} color="mint" />
-                <StatCard label="Ad revenue" value={"Tk " + totalRevenue.toFixed(2)} />
-                <StatCard label="Rejected" value={ads.filter((a) => a.ad_status == "rejected").length} />
+                <StatCard label="Waiting for approval" value={countOf("pending")} color="gold" />
+                <StatCard label="Approved" value={countOf("approved")} color="mint" />
+                <StatCard label="Ad revenue" value={(revenueList.data) ? "Tk " + totalRevenue.toFixed(2) : "..."} />
+                <StatCard label="Rejected" value={countOf("rejected")} />
             </div>
+
+            {/* outside the card, so it stays when the advertisement moved to another tab */}
+            <Message error={(decision) ? "" : error} />
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_520px] gap-6 items-start mb-6">
                 <div className="table-box">
                     <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                         <h2 className="text-xl font-bold mr-auto">Advertisements</h2>
-                        <Tabs options={["Pending", "Approved", "Others"]} value={tab} onChange={(t) => { setTab(t); setSelectedId(0) }} />
+                        <Tabs options={["Pending", "Approved", "Others"]} value={tab} onChange={(t) => { setTab(t); openAd(0) }} />
                     </div>
                     <table className="table">
                         <thead>
@@ -121,7 +151,7 @@ export default function AdminAdvertisementsPage() {
                         <tbody>
                             {
                                 shown.map((ad) => (
-                                    <tr key={ad.ad_id} className={(ad.ad_id == selected?.ad_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => { setSelectedId(ad.ad_id); setHistory(null) }}>
+                                    <tr key={ad.ad_id} className={(ad.ad_id == selected?.ad_id) ? "row-active cursor-pointer" : "cursor-pointer hover:bg-mint-soft"} onClick={() => openAd(ad.ad_id)}>
                                         <td><button className="font-semibold text-left py-2 cursor-pointer">{ad.campaign_name}</button></td>
                                         <td className="text-muted">{ad.organization?.org_name}</td>
                                         <td className="text-muted whitespace-nowrap">{ad.start_date} to {ad.end_date}</td>
@@ -132,7 +162,7 @@ export default function AdminAdvertisementsPage() {
                             }
                         </tbody>
                     </table>
-                    {(shown.length == 0) ? (<p className="text-muted p-6">No advertisements here. A campaign is reviewed only after its budget is paid.</p>) : (<></>)}
+                    <ListState loading={list.loading} error={list.error} count={shown.length} emptyText="No advertisements here. A campaign is reviewed only after its budget is paid." onRetry={list.reload} />
                 </div>
 
                 {
@@ -143,14 +173,14 @@ export default function AdminAdvertisementsPage() {
                                 <StatusBadge status={selected.ad_status} />
                             </div>
 
-                            <div className="flex items-center justify-between rounded-2xl bg-mint border border-mint-line p-5 mb-4">
-                                <div>
+                            <div className="flex items-center justify-between gap-3 rounded-2xl bg-mint border border-mint-line p-5 mb-4">
+                                <div className="min-w-0">
                                     <p className="text-xs font-semibold text-gold-text">SPONSORED</p>
-                                    <p className="text-lg font-bold">{selected.campaign_name}</p>
-                                    <p className="text-[13px] text-muted mb-2">{selected.organization?.org_name}</p>
-                                    <a href={selected.content_url} target="_blank" className="inline-block rounded-lg bg-primary text-white text-xs font-semibold px-3.5 py-2">View banner</a>
+                                    <p className="text-lg font-bold break-words">{selected.campaign_name}</p>
+                                    <p className="text-sm text-muted mb-2 break-words">{selected.organization?.org_name}</p>
+                                    <a href={selected.content_url} target="_blank" rel="noopener noreferrer" className="inline-block rounded-lg bg-primary text-white text-xs font-semibold px-3.5 py-2">View banner</a>
                                 </div>
-                                <span className="size-20 rounded-full bg-gold-tint text-gold-text text-xl font-bold uppercase flex items-center justify-center">{selected.campaign_name.substring(0, 2)}</span>
+                                <span className="size-20 shrink-0 rounded-full bg-gold-tint text-gold-text text-xl font-bold uppercase flex items-center justify-center">{selected.campaign_name.substring(0, 2)}</span>
                             </div>
 
                             <InfoGrid items={[
@@ -160,25 +190,23 @@ export default function AdminAdvertisementsPage() {
                                 { label: "Last review note", value: selected.review_reason ?? "None" },
                             ]} />
 
-                            <label className="label mt-5">Reason (needed for every review)</label>
-                            <input className="input w-full" type="text" id="reason" placeholder="e.g. Image does not match the campaign" value={reason} onChange={(e) => setReason(e.target.value)}></input>
-
                             <div className="flex flex-wrap items-center gap-3 mt-5">
-                                {(selected.ad_status == "pending") ? (<button className="btn btn-danger" onClick={() => review(selected, "reject")}>Reject</button>) : (<></>)}
-                                {(selected.ad_status == "pending") ? (<button className="btn btn-primary" onClick={() => review(selected, "approve")}>Approve ad</button>) : (<></>)}
-                                {(selected.ad_status == "approved") ? (<button className="btn btn-gold" onClick={() => review(selected, "suspend")}>Suspend</button>) : (<></>)}
-                                {(selected.ad_status != "removed") ? (<button className="link-danger" onClick={() => review(selected, "remove")}>Remove</button>) : (<></>)}
-                                <button className="link ml-auto" onClick={() => showHistory(selected.ad_id)}>History</button>
+                                {(selected.ad_status == "pending") ? (<button className="btn btn-danger" onClick={() => { clearError(); setDecision(decisions.reject) }}>Reject</button>) : (<></>)}
+                                {(selected.ad_status == "pending") ? (<button className="btn btn-primary" onClick={() => { clearError(); setDecision(decisions.approve) }}>Approve ad</button>) : (<></>)}
+                                {(selected.ad_status == "approved") ? (<button className="btn btn-gold" onClick={() => { clearError(); setDecision(decisions.suspend) }}>Suspend</button>) : (<></>)}
+                                {(selected.ad_status != "removed") ? (<button className="link-danger" onClick={() => { clearError(); setDecision(decisions.remove) }}>Remove</button>) : (<></>)}
+                                {(selected.ad_status != "removed") ? (<button className="link ml-auto" onClick={() => { setSelectedId(selected.ad_id); setEditing(selected) }}>Edit</button>) : (<></>)}
+                                <button className={(selected.ad_status == "removed") ? "link ml-auto" : "link"} onClick={() => setHistoryId((historyId == selected.ad_id) ? 0 : selected.ad_id)}>{(historyId == selected.ad_id) ? "Hide history" : "History"}</button>
                             </div>
 
                             {
-                                (history) ? (
+                                (historyId == selected.ad_id) ? (
                                     <div className="mt-4">
                                         <p className="font-semibold mb-1">Review history</p>
-                                        {(history.rows.length == 0) ? (<p className="text-muted">Not reviewed yet.</p>) : (<></>)}
+                                        <ListState loading={history.loading} error={history.error} count={history.data?.length ?? 0} emptyText="Not reviewed yet." onRetry={history.reload} />
                                         {
-                                            history.rows.map((h) => (
-                                                <p key={h.review_id} className="text-[13px] border-b border-line last:border-0 py-2">
+                                            (history.data ?? []).map((h) => (
+                                                <p key={h.review_id} className="text-sm border-b border-line last:border-0 py-2 break-words">
                                                     {new Date(h.reviewed_at).toLocaleString()}: {h.previous_status} → <b>{h.new_status}</b> by {h.reviewedByAdmin?.fullName ?? "admin"} ({h.reason})
                                                 </p>
                                             ))
@@ -201,7 +229,7 @@ export default function AdminAdvertisementsPage() {
                         {
                             revenue.map((r) => (
                                 <tr key={r.revenue_id}>
-                                    <td>#{r.revenue_id}</td>
+                                    <td><button className="link py-2" aria-label={"Open revenue record " + r.revenue_id} onClick={() => setRevenueId(r.revenue_id)}>#{r.revenue_id}</button></td>
                                     <td className="font-semibold">{r.advertisement?.campaign_name ?? "-"}</td>
                                     <td>Tk {r.amount}</td>
                                     <td className="text-muted">{r.period_start} to {r.period_end}</td>
@@ -212,6 +240,7 @@ export default function AdminAdvertisementsPage() {
                         }
                     </tbody>
                 </table>
+                <ListState loading={revenueList.loading} error={revenueList.error} count={revenue.length} emptyText="No advertisement was paid yet." onRetry={revenueList.reload} />
             </div>
         </div>
     )

@@ -20,6 +20,7 @@ import { ExpirySetting } from './entities/expiry-setting.entity.js';
 import { Notification } from '../notification/entities/notification.entity.js';
 
 import { UpdateExpiryThresholdDto } from './dto/update-expiry-threshold.dto.js';
+import { daysUntil } from '../common/today.js';
 
 @Injectable()
 export class ExpiryService {
@@ -74,29 +75,6 @@ export class ExpiryService {
     return this.settingRepository.save(setting);
   }
 
-  // CALCULATE DAYS REMAINING FROM A DATE-ONLY VALUE
-  private calculateDaysRemaining(expiryDate: string): number {
-    const today = new Date();
-
-    const todayUtc = Date.UTC(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate(),
-    );
-
-    const expiry = new Date(`${expiryDate.slice(0, 10)}T00:00:00Z`);
-
-    const expiryUtc = Date.UTC(
-      expiry.getUTCFullYear(),
-      expiry.getUTCMonth(),
-      expiry.getUTCDate(),
-    );
-
-    return Math.ceil(
-      (expiryUtc - todayUtc) / (1000 * 60 * 60 * 24),
-    );
-  }
-
   // CHECK ALL ACTIVE PRODUCT LISTINGS
   async checkExpiringProducts() {
     const setting = await this.getExpirySetting();
@@ -111,7 +89,7 @@ export class ExpiryService {
     let removedCount = 0;
 
     for (const product of activeProducts) {
-      const daysRemaining = this.calculateDaysRemaining(
+      const daysRemaining = daysUntil(
         product.expiryDate,
       );
 
@@ -161,7 +139,7 @@ export class ExpiryService {
       }
 
       // Recheck the date in case it changed after the initial scan.
-      const daysRemaining = this.calculateDaysRemaining(
+      const daysRemaining = daysUntil(
         product.expiryDate,
       );
 
@@ -208,8 +186,8 @@ export class ExpiryService {
     });
   }
 
-  // AUTOMATIC CHECK EVERY DAY AT MIDNIGHT
-  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  // AUTOMATIC CHECK EVERY DAY AT MIDNIGHT IN BANGLADESH
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, { timeZone: 'Asia/Dhaka' })
   async handleDailyExpiryCheck() {
     this.logger.log('Starting scheduled expiry check...');
     await this.checkExpiringProducts();

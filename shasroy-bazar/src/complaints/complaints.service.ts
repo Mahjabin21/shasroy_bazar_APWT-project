@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Administrator } from '../administrator/entities/administrator.entity.js';
 import { Complaint, ComplaintStatus } from './entities/complaint.entity.js';
@@ -34,7 +34,34 @@ export class ComplaintsService {
     @InjectRepository(Administrator)
     private readonly administratorRepository: Repository<Administrator>,
     private readonly notificationService: NotificationService,
+    private readonly dataSource: DataSource,
   ) {}
+
+  // Locks the complaint, so two decisions sent at the same moment go one by one.
+  // The row is locked alone first, because a lock cannot include the optional relations.
+  private async lockComplaint(manager: EntityManager, complaintId: number) {
+    const repository = manager.getRepository(Complaint);
+    await repository.findOne({
+      where: { complaintId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const complaint = await repository.findOne({
+      where: { complaintId },
+      relations: { submittedByUser: true, submittedByMerchant: true, assignedAdmin: true },
+    });
+    if (!complaint) {
+      throw new NotFoundException('Complaint not found.');
+    }
+    return complaint;
+  }
+
+  private async findAdministrator(adminId: number) {
+    const admin = await this.administratorRepository.findOneBy({ adminId });
+    if (!admin) {
+      throw new NotFoundException('Administrator not found.');
+    }
+    return admin;
+  }
 
   // Submit a complaint by a customer or merchant
   async createComplaint(
@@ -285,47 +312,38 @@ export class ComplaintsService {
 
   // Admin: Assign complaint to an administrator
   async assignComplaint(complaintId: number, adminId: number) {
-    const complaint = await this.complaintRepository.findOne({
-      where: { complaintId },
-      relations: { submittedByUser: true, submittedByMerchant: true },
-    });
+    const admin = await this.findAdministrator(adminId);
 
-    if (!complaint) {
-      throw new NotFoundException('Complaint not found.');
-    }
+    const savedComplaint = await this.dataSource.transaction(async (manager) => {
+      const complaint = await this.lockComplaint(manager, complaintId);
 
-    const admin = await this.administratorRepository.findOneBy({
-      adminId,
-    });
+      if (complaint.status !== ComplaintStatus.SUBMITTED) {
+        throw new BadRequestException(
+          'Only submitted complaints can be assigned.',
+        );
+      }
 
-    if (!admin) {
-      throw new NotFoundException('Administrator not found.');
-    }
+      const previousStatus = complaint.status;
 
-    if (complaint.status !== ComplaintStatus.SUBMITTED) {
-      throw new BadRequestException(
-        'Only submitted complaints can be assigned.',
+      complaint.assignedAdmin = admin;
+      complaint.assignedAt = new Date();
+      complaint.status = ComplaintStatus.ASSIGNED;
+
+      const saved = await manager.save(complaint);
+
+      await manager.save(
+        manager.create(ComplaintHistory, {
+          complaint: saved,
+          admin,
+          action: 'ASSIGNED',
+          previousStatus,
+          newStatus: ComplaintStatus.ASSIGNED,
+          notes: `Complaint assigned to administrator ${adminId}.`,
+        }),
       );
-    }
 
-    const previousStatus = complaint.status;
-
-    complaint.assignedAdmin = admin;
-    complaint.assignedAt = new Date();
-    complaint.status = ComplaintStatus.ASSIGNED;
-
-    const savedComplaint = await this.complaintRepository.save(complaint);
-
-    await this.historyRepository.save(
-      this.historyRepository.create({
-        complaint: savedComplaint,
-        admin,
-        action: 'ASSIGNED',
-        previousStatus,
-        newStatus: ComplaintStatus.ASSIGNED,
-        notes: `Complaint assigned to administrator ${adminId}.`,
-      }),
-    );
+      return saved;
+    });
 
     if (savedComplaint.submittedByUser) {
       await this.notificationService.notifyUser(
@@ -361,25 +379,7 @@ export class ComplaintsService {
     adminId: number,
     dto: UpdateComplaintStatusDto,
   ) {
-    const complaint = await this.complaintRepository.findOne({
-      where: { complaintId },
-      // assignedAdmin must be loaded for the IN_PROGRESS check (FR-61)
-      relations: { submittedByUser: true, submittedByMerchant: true, assignedAdmin: true },
-    });
-
-    if (!complaint) {
-      throw new NotFoundException('Complaint not found.');
-    }
-
-    const admin = await this.administratorRepository.findOneBy({
-      adminId,
-    });
-
-    if (!admin) {
-      throw new NotFoundException('Administrator not found.');
-    }
-
-    const previousStatus = complaint.status;
+    const admin = await this.findAdministrator(adminId);
     const newStatus = dto.status;
 
     const allowedTransitions: Record<ComplaintStatus, ComplaintStatus[]> = {
@@ -390,45 +390,58 @@ export class ComplaintsService {
       [ComplaintStatus.CLOSED]: [],
     };
 
-    if (!allowedTransitions[previousStatus].includes(newStatus)) {
-      throw new BadRequestException(
-        `Cannot change complaint status from ${previousStatus} to ${newStatus}.`,
+    const { previousStatus, savedComplaint } = await this.dataSource.transaction(async (manager) => {
+      const complaint = await this.lockComplaint(manager, complaintId);
+      const previousStatus = complaint.status;
+
+      if (!allowedTransitions[previousStatus].includes(newStatus)) {
+        throw new BadRequestException(
+          `Cannot change complaint status from ${previousStatus} to ${newStatus}.`,
+        );
+      }
+
+      // An assigned complaint must have an administrator.
+      if (newStatus === ComplaintStatus.IN_PROGRESS && !complaint.assignedAdmin) {
+        throw new BadRequestException(
+          'Complaint must be assigned before it can be moved to IN_PROGRESS.',
+        );
+      }
+
+      complaint.status = newStatus;
+
+      if (dto.resolutionNotes) {
+        complaint.resolutionNotes = dto.resolutionNotes;
+      }
+
+      if (newStatus === ComplaintStatus.RESOLVED) {
+        // FR-61: the customer must be able to read what was done
+        if (!complaint.resolutionNotes) {
+          throw new BadRequestException(
+            'Write what was done before the complaint is resolved.',
+          );
+        }
+        complaint.resolvedAt = new Date();
+      }
+
+      if (newStatus === ComplaintStatus.CLOSED) {
+        complaint.closedAt = new Date();
+      }
+
+      const savedComplaint = await manager.save(complaint);
+
+      await manager.save(
+        manager.create(ComplaintHistory, {
+          complaint: savedComplaint,
+          admin,
+          action: newStatus,
+          previousStatus,
+          newStatus,
+          notes: dto.resolutionNotes ?? `Status changed to ${newStatus}.`,
+        }),
       );
-    }
 
-    // An assigned complaint must have an administrator.
-    if (newStatus === ComplaintStatus.IN_PROGRESS && !complaint.assignedAdmin) {
-      throw new BadRequestException(
-        'Complaint must be assigned before it can be moved to IN_PROGRESS.',
-      );
-    }
-
-    complaint.status = newStatus;
-
-    if (dto.resolutionNotes) {
-      complaint.resolutionNotes = dto.resolutionNotes;
-    }
-
-    if (newStatus === ComplaintStatus.RESOLVED) {
-      complaint.resolvedAt = new Date();
-    }
-
-    if (newStatus === ComplaintStatus.CLOSED) {
-      complaint.closedAt = new Date();
-    }
-
-    const savedComplaint = await this.complaintRepository.save(complaint);
-
-    await this.historyRepository.save(
-      this.historyRepository.create({
-        complaint: savedComplaint,
-        admin,
-        action: newStatus,
-        previousStatus,
-        newStatus,
-        notes: dto.resolutionNotes ?? `Status changed to ${newStatus}.`,
-      }),
-    );
+      return { previousStatus, savedComplaint };
+    });
 
     if (savedComplaint.submittedByUser) {
       await this.notificationService.notifyUser(

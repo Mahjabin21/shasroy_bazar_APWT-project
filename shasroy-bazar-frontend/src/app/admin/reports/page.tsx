@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import axios from "axios"
 import { cookies } from "next/headers"
 import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
@@ -10,12 +11,22 @@ import LineChart from "@/components/LineChart"
 import PieChart from "@/components/PieChart"
 import { statusLabel } from "@/lib/chartColors"
 import Message from "@/components/Message"
+import ListState from "@/components/ListState"
 
 
 // SSR: the report is fetched on the server on every request
 export const instant = false
 
-export default async function AdminReportsPage() {
+export default function AdminReportsPage() {
+    return (
+        <Suspense fallback={<div className="card"><ListState loading={true} count={0} emptyText="" /></div>}>
+            <Reports />
+        </Suspense>
+    )
+}
+
+
+async function Reports() {
 
     const token = (await cookies()).get("token")?.value ?? ""
 
@@ -28,22 +39,21 @@ export default async function AdminReportsPage() {
     let error: string = ""
 
     try {
-        const response = await axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token))
+        // all six requests start together: the page waits for the slowest one, not for the sum
+        const [response, o, pay, z, org, a] = await Promise.all([
+            axios.get<Report>(API_URL + "/administrator/reports/summary", authHeader(token)),
+            axios.get<Order[]>(API_URL + "/orders", authHeader(token)),
+            axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } }),
+            axios.get<Zone[]>(API_URL + "/service-zones", authHeader(token)),
+            axios.get<Organization[]>(API_URL + "/organizations", authHeader(token)),
+            axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token)),
+        ])
+
         report = response.data
-
-        const o = await axios.get<Order[]>(API_URL + "/orders", authHeader(token))
         orders = o.data
-
-        const pay = await axios.get<{ payments: Payment[] }>(API_URL + "/administrator/payments", { ...authHeader(token), params: { status: "Success" } })
         payments = pay.data.payments
-
-        const z = await axios.get<Zone[]>(API_URL + "/service-zones", authHeader(token))
         zones = z.data
-
-        const org = await axios.get<Organization[]>(API_URL + "/organizations", authHeader(token))
         organizations = org.data
-
-        const a = await axios.get<Advertisement[]>(API_URL + "/advertisements", authHeader(token))
         ads = a.data
     }
     catch (err) {
@@ -82,7 +92,7 @@ export default async function AdminReportsPage() {
     return (
         <div>
             <div className="mb-5">
-                <p className="text-[13px] text-muted">All zones · generated {new Date(report.generatedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}</p>
+                <p className="text-sm text-muted">All zones · generated {new Date(report.generatedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">

@@ -1,13 +1,13 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import ListState from "@/components/ListState"
+import useFetch from "@/hooks/useFetch"
 
-import { useEffect, useState } from "react"
-import axios from "axios"
+import { useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
-import { Product, ProductSearchResult } from "@/lib/types"
+import { ProductSearchResult } from "@/lib/types"
 import ProductCard from "@/components/ProductCard"
-import Message from "@/components/Message"
 
 export type Filters = {
     q: string,
@@ -48,45 +48,18 @@ function ProductList({ q, category }: { q: string, category: string }) {
     let [search, setSearch] = useState<Filters>({ ...emptyFilters, q: q, category: category })
     let [page, setPage] = useState<number>(1)
 
-    let [products, setProducts] = useState<Product[]>([])
-    let [total, setTotal] = useState<number>(0)
-    let [totalPages, setTotalPages] = useState<number>(0)
-    let [loading, setLoading] = useState<boolean>(true)
-    let [error, setError] = useState<string>("")
+    const params: Record<string, string> = { page: String(page), limit: "12", sortBy: search.sortBy, sortOrder: search.sortOrder }
 
-    useEffect(() => {
-        async function loadData() {
-            try {
-                // only send the filters that were filled in
-                const params: Record<string, string> = { page: String(page), limit: "12", sortBy: search.sortBy, sortOrder: search.sortOrder }
+    if (search.q.trim()) params.q = search.q.trim()
+    if (search.category.trim()) params.category = search.category.trim()
+    if (search.minPrice) params.minPrice = search.minPrice
+    if (search.maxPrice) params.maxPrice = search.maxPrice
+    if (search.expiryBefore) params.expiryBefore = search.expiryBefore
 
-                if (search.q.trim()) params.q = search.q.trim()
-                if (search.category.trim()) params.category = search.category.trim()
-                if (search.minPrice) params.minPrice = search.minPrice
-                if (search.maxPrice) params.maxPrice = search.maxPrice
-                if (search.expiryBefore) params.expiryBefore = search.expiryBefore
-
-                const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: params })
-
-                setProducts(res.data.items)
-                setTotal(res.data.pagination.total)
-                setTotalPages(res.data.pagination.totalPages)
-                setError("")
-            }
-            catch (err) {
-                setProducts([])
-                setTotal(0)
-                setTotalPages(0)
-                setError(getErrorMessage(err))
-            }
-            finally {
-                setLoading(false)
-            }
-        }
-
-        loadData()
-    }, [search, page])
-
+    const { data, loading, error, reload } = useFetch<ProductSearchResult>("/products", params)
+    const products = data?.items ?? []
+    const total = data?.pagination.total ?? 0
+    const totalPages = data?.pagination.totalPages ?? 0
 
     return (
         <div>
@@ -142,7 +115,7 @@ function ProductList({ q, category }: { q: string, category: string }) {
                 </div>
             </form>
 
-            <Message error={error} />
+            {error && <ListState error={error} loading={loading} count={0} emptyText="" onRetry={reload} />}
 
             {
                 (error.includes("zone")) ? (
@@ -151,7 +124,7 @@ function ProductList({ q, category }: { q: string, category: string }) {
             }
 
             {
-                (loading) ? (<p>Loading products...</p>) : (
+                (loading) ? (<p>Loading products...</p>) : error ? null : (
                     <>
                         <p className="font-semibold mb-3">{total} products found</p>
 
@@ -164,13 +137,7 @@ function ProductList({ q, category }: { q: string, category: string }) {
                         </div>
 
                         {
-                            (totalPages > 1) ? (
-                                <div className="flex items-center gap-3 mt-6">
-                                    <button className="btn btn-white" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-                                    <span>Page {page} of {totalPages}</span>
-                                    <button className="btn btn-white" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
-                                </div>
-                            ) : (<></>)
+                            <Pagination page={page} totalPages={totalPages} onChange={setPage} />
                         }
                     </>
                 )

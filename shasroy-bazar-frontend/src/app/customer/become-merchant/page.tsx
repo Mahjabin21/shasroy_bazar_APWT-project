@@ -203,7 +203,7 @@ export default function BecomeMerchantPage() {
                 <input className="input w-full" type="text" id="contactPhone" placeholder="01XXXXXXXXX" value={formData.contactPhone} onChange={(e) => {
                     setFormData({ ...formData, contactPhone: e.target.value })
                 }}></input>
-                <span className="text-[13px] text-muted">Not your customer number. You use it for Merchant login, and customers see it on their orders.</span>
+                <span className="text-sm text-muted">Not your customer number. You use it for Merchant login, and customers see it on their orders.</span>
                 <span className="error-text">{errorData.contactPhone}</span>
             </div>
 
@@ -212,7 +212,7 @@ export default function BecomeMerchantPage() {
                 <input className="input w-full" type="password" id="pin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                     setFormData({ ...formData, pin: e.target.value })
                 }}></input>
-                <span className="text-[13px] text-muted">{pinHint} Different from your customer PIN.</span>
+                <span className="text-sm text-muted">{pinHint} Different from your customer PIN.</span>
                 <span className="error-text">{errorData.pin}</span>
             </div>
 
@@ -233,7 +233,7 @@ export default function BecomeMerchantPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
                     <div>
                         <h2 className="text-[28px] font-bold leading-tight">Create your merchant account</h2>
-                        <p className="text-[15px] text-muted">Register your store to start selling in your zone.</p>
+                        <p className="text-base text-muted">Register your store to start selling in your zone.</p>
                     </div>
                     <span className="rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-3.5 py-1.5">MERCHANT REGISTRATION</span>
                 </div>

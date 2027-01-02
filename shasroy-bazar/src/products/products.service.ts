@@ -23,6 +23,7 @@ import {
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { OPEN_STORE } from '../common/open-store.js';
+import { daysUntil, todayInDhaka } from '../common/today.js';
 
 @Injectable()
 export class ProductsService {
@@ -55,18 +56,10 @@ export class ProductsService {
     return setting?.thresholdDays ?? 7;
   }
 
-  // Whole days between today (local date) and the given YYYY-MM-DD date
-  private daysUntil(dateOnly: string): number {
-    const now = new Date();
-    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const target = new Date(`${dateOnly.slice(0, 10)}T00:00:00Z`).getTime();
-    return Math.round((target - today) / (24 * 60 * 60 * 1000));
-  }
-
   // FR-20 / BR-04: a listing inside the expiry threshold cannot be published
   private async checkOutsideThreshold(expiryDate: string) {
     const threshold = await this.getThresholdDays();
-    if (this.daysUntil(expiryDate) <= threshold) {
+    if (daysUntil(expiryDate) <= threshold) {
       throw new BadRequestException(
         `Products with ${threshold} days or less before expiry cannot be listed.`,
       );
@@ -128,11 +121,7 @@ export class ProductsService {
 
     const expiryDate = createProductDto.expiryDate.slice(0, 10);
 
-    const now = new Date();
-    const today =
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-    if (expiryDate < today) {
+    if (expiryDate < todayInDhaka()) {
       throw new BadRequestException(
         'Cannot list a product that has already expired.',
       );
@@ -236,7 +225,7 @@ export class ProductsService {
       })
       .andWhere(OPEN_STORE)
       .andWhere('product.quantityAvailable > 0')
-      .andWhere('product.expiryDate >= CURRENT_DATE');
+      .andWhere('product.expiryDate >= :today', { today: todayInDhaka() });
 
     if (filters.q?.trim()) {
       query.andWhere(
@@ -379,7 +368,7 @@ export class ProductsService {
           .andWhere('product.listingStatus = :status', { status: ProductListingStatus.ACTIVE })
           .andWhere('product.moderationStatus = :mod', { mod: ProductModerationStatus.APPROVED })
           .andWhere(OPEN_STORE)
-          .andWhere('product.expiryDate >= CURRENT_DATE')
+          .andWhere('product.expiryDate >= :today', { today: todayInDhaka() })
           .andWhere(
             '(NOT EXISTS (SELECT 1 FROM listing_zone lz WHERE lz.listing_id = product.listing_id) ' +
               'OR EXISTS (SELECT 1 FROM listing_zone lz2 WHERE lz2.listing_id = product.listing_id AND lz2.zone_id = :zoneId))',
@@ -445,11 +434,7 @@ export class ProductsService {
 
       const expiryDate = updateProductDto.expiryDate.slice(0, 10);
 
-      const now = new Date();
-      const today =
-        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-      if (expiryDate < today) {
+      if (expiryDate < todayInDhaka()) {
         throw new BadRequestException(
           'Expiry date cannot be in the past.',
         );

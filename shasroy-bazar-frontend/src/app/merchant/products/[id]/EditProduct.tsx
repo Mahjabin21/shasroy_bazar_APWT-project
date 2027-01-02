@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import ExpiryPhoto from "@/components/ExpiryPhoto"
 import axios from "axios"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -17,7 +18,7 @@ export type EditForm = {
 }
 
 export type StockForm = {
-    quantity: number,
+    quantity: string,
     reason: string,
     note: string,
 }
@@ -42,11 +43,12 @@ export default function EditProduct() {
     let [reload, setReload] = useState<number>(0)
 
     let [editForm, setEditForm] = useState<EditForm>({ description: "", productPhotoUrl: "", expiryDate: "", expiryPhotoUrl: "" })
-    let [stockForm, setStockForm] = useState<StockForm>({ quantity: 0, reason: "RESTOCK", note: "" })
+    let [stockForm, setStockForm] = useState<StockForm>({ quantity: "", reason: "RESTOCK", note: "" })
     let [stockError, setStockError] = useState<string>("")
 
     let [success, setSuccess] = useState<string>("")
     let [error, setError] = useState<string>("")
+    const [uploading, setUploading] = useState(false)
     let [sending, setSending] = useState<boolean>(false)
 
     useEffect(() => {
@@ -77,7 +79,7 @@ export default function EditProduct() {
         setError("")
 
         if (!editForm.expiryPhotoUrl.startsWith("http")) {
-            setError("Expiry photo must be a link starting with http:// or https://")
+            setError("Upload a photo of the printed expiry date")
             return
         }
 
@@ -107,24 +109,24 @@ export default function EditProduct() {
         setSuccess("")
         setError("")
 
-        if (stockForm.quantity == 0) {
+        if (Number(stockForm.quantity) == 0) {
             setStockError("Enter a positive number to add stock or a negative number to remove it")
             return
         }
-        if (product && Number(product.quantityAvailable) + stockForm.quantity < 0) {
+        if (product && Number(product.quantityAvailable) + Number(stockForm.quantity) < 0) {
             setStockError("You cannot remove more than the current stock")
             return
         }
         setStockError("")
 
-        const body: Record<string, string | number> = { quantity: stockForm.quantity, reason: stockForm.reason }
+        const body: Record<string, string | number> = { quantity: Number(stockForm.quantity), reason: stockForm.reason }
         if (stockForm.note.trim()) body.note = stockForm.note.trim()
         setSending(true)
 
         try {
             const res = await axios.post<{ quantityAvailable: number }>(API_URL + "/inventory/" + listingId + "/adjust", body, authHeader())
             setSuccess("Stock updated. New quantity: " + res.data.quantityAvailable)
-            setStockForm({ quantity: 0, reason: "RESTOCK", note: "" })
+            setStockForm({ quantity: "", reason: "RESTOCK", note: "" })
             setReload(reload + 1)
         }
         catch (err) {
@@ -163,13 +165,13 @@ export default function EditProduct() {
                                 <label className="label mt-3">Expiry date</label>
                                 <input className="input w-full" type="date" value={editForm.expiryDate} onChange={(e) => setEditForm({ ...editForm, expiryDate: e.target.value })}></input>
 
-                                <label className="label mt-3">Expiry date photo link</label>
-                                <input className="input w-full" type="text" value={editForm.expiryPhotoUrl} onChange={(e) => setEditForm({ ...editForm, expiryPhotoUrl: e.target.value })}></input>
+                                <ExpiryPhoto value={editForm.expiryPhotoUrl} disabled={sending || uploading} busy={setUploading}
+                                    onPhoto={url => setEditForm(old => ({ ...old, expiryPhotoUrl: url }))} />
 
                                 <label className="label mt-3">Product photo link</label>
                                 <input className="input w-full" type="text" value={editForm.productPhotoUrl} onChange={(e) => setEditForm({ ...editForm, productPhotoUrl: e.target.value })}></input>
 
-                                <button className="btn btn-primary mt-4" disabled={sending} onClick={saveChanges}>Save changes</button>
+                                <button className="btn btn-primary mt-4" disabled={sending || uploading} onClick={saveChanges}>Save changes</button>
                             </div>
 
                             <div className="card p-6 min-w-0">
@@ -177,7 +179,7 @@ export default function EditProduct() {
                                 <p className="text-3xl font-bold mb-3">{Number(product.quantityAvailable)} <span className="text-base font-normal text-muted">{product.unit} available</span></p>
 
                                 <div className="grid grid-cols-2 gap-2">
-                                    <input className="input w-full min-w-0" type="number" step="0.01" placeholder="+10 or -2" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: Number(e.target.value) })}></input>
+                                    <input className="input w-full min-w-0" type="number" step="0.01" placeholder="+10 or -2" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}></input>
                                     <select className="input w-full min-w-0" value={stockForm.reason} onChange={(e) => setStockForm({ ...stockForm, reason: e.target.value })}>
                                         <option value="RESTOCK">Restock</option>
                                         <option value="DAMAGED">Damaged</option>
@@ -188,7 +190,7 @@ export default function EditProduct() {
                                 <input className="input w-full mt-2" type="text" placeholder="Note (optional)" value={stockForm.note} onChange={(e) => setStockForm({ ...stockForm, note: e.target.value })}></input>
                                 {(stockError) ? (<p className="error-text">{stockError}</p>) : (<></>)}
 
-                                <button className="btn btn-primary mt-3" disabled={sending} onClick={adjustStock}>Update stock</button>
+                                <button className="btn btn-primary mt-3" disabled={sending || uploading} onClick={adjustStock}>Update stock</button>
 
                                 <h3 className="font-bold mt-6 mb-2">Stock history</h3>
                                 {

@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
@@ -136,6 +137,15 @@ describe('Products, stock, prices and bundles (e2e)', () => {
     it.each(['quantityAvailable', 'expiryDate', 'expiryPhotoUrl'])('refuses an edit that empties %s', async (field) => {
       const id = await newListing();
       await send('patch', `/products/${id}`, store.token, { [field]: null }).expect(400);
+    });
+
+    it('takes the old reason away when a suspended listing is restored (FR-65)', async () => {
+      const id = await newLiveListing();
+      const reason = async () => (await send('get', '/products/my', store.token)).body.find((p: { listingId: number }) => p.listingId === id).reviewReason;
+      await send('patch', `/administrator/products/${id}/suspend`, admin.token, { reason: 'expired' }).expect(200);
+      expect(await reason()).toBe('expired');
+      await send('patch', `/administrator/products/${id}/restore`, admin.token).expect(200);
+      expect(await reason()).toBeNull();
     });
 
     it('lets the merchant take the product photo away', async () => {
@@ -303,5 +313,85 @@ describe('Products, stock, prices and bundles (e2e)', () => {
     await db.query('INSERT INTO expiry_removal_record (listing_id, recorded_expiry_date, threshold_days) VALUES ($1, $2, 7)', [id, inDays(5)]);
     const records = (await send('get', '/expiry/removals', admin.token).expect(200)).body;
     expect(records.find((r: { product?: Product }) => r.product?.listingId === id)?.product.productName).toBe('Old Cheese');
+  });
+
+  // 02:30 in Bangladesh is 20:30 UTC of the day before: a server that asks for its own date is one day behind
+  describe('at night, when the UTC date is still yesterday (B-18)', () => {
+    let night = new Date();
+    let yesterday = '';
+    let today = '';
+    const day = (days: number) => new Date(Date.parse(yesterday) + (days + 1) * 86400000).toISOString().slice(0, 10);
+    const expiring = async (date: string) => {
+      const id = await newLiveListing();
+      await db.manager.update(Product, { listingId: id }, { expiryDate: date });
+      return id;
+    };
+    const order = (listingId: number) => send('post', '/orders/place-order', customerA, { zone_id: zoneA, fulfillment_type: 'pickup', items: [{ listing_id: listingId, quantity: 1 }] });
+
+    beforeAll(async () => {
+      night = new Date(`${new Date().toISOString().slice(0, 10)}T20:30:00Z`);
+      // the next night. Not one that is over for long: an unpaid order of then would have lost its hold already
+      if (Date.now() - night.getTime() > 3600000) {
+        night = new Date(night.getTime() + 86400000);
+      }
+      yesterday = night.toISOString().slice(0, 10);
+      today = day(0);
+      await db.manager.update(User, userIds, { ekycStatus: 'verified' });
+      // only the clock: timers and the database keep running
+      vi.useFakeTimers({ toFake: ['Date'], now: night });
+    });
+
+    afterAll(async () => {
+      vi.useRealTimers();
+    });
+
+    it('refuses an order for food that expired yesterday, but not for food that expires today', async () => {
+      const refused = await order(await expiring(yesterday)).expect(400);
+      expect(refused.body.message).toContain('has expired');
+      const placed = await order(await expiring(today)).expect(201);
+      // taken away at once, so other tests never meet it
+      await db.query('DELETE FROM "Order_Item" WHERE order_id = $1', [placed.body.order_id]);
+      await db.query('DELETE FROM "Order" WHERE order_id = $1', [placed.body.order_id]);
+    });
+
+    it('hides food that expired yesterday in the search and on its own page', async () => {
+      const old = await expiring(yesterday);
+      const last = await expiring(today);
+      const found = (await search('limit=100&sortBy=expiryDate')).items.map((p: Product) => p.listingId);
+      expect(found).toContain(last);
+      expect(found).not.toContain(old);
+      await send('get', `/products/${old}`, customerA).expect(404);
+      await send('get', `/products/${last}`, customerA).expect(200);
+    });
+
+    it('hides a bundle with food that expired yesterday', async () => {
+      const id = await newLiveListing();
+      const bundle = await newBundle();
+      await addItem(bundle, id).expect(201);
+      await send('patch', `/bundles/${bundle}`, store.token, { bundleStatus: 'ACTIVE' }).expect(200);
+      const shown = async () => (await send('get', `/bundles/available?zoneId=${zoneA}`, customerA).expect(200)).body.bundles.some((b: { bundleId: number }) => b.bundleId === bundle);
+      await db.manager.update(Product, { listingId: id }, { expiryDate: today });
+      expect(await shown()).toBe(true);
+      await db.manager.update(Product, { listingId: id }, { expiryDate: yesterday });
+      expect(await shown()).toBe(false);
+    });
+
+    it('does not restore a listing that expired yesterday', async () => {
+      const id = await expiring(yesterday);
+      await db.manager.update(Product, { listingId: id }, { listingStatus: 'SUSPENDED' as Product['listingStatus'] });
+      await send('patch', `/administrator/products/${id}/restore`, admin.token).expect(400);
+    });
+
+    it('counts the days before expiry from today in Bangladesh (FR-20)', async () => {
+      const { thresholdDays } = (await send('get', '/expiry/settings', admin.token).expect(200)).body;
+      await send('post', '/products', store.token, listing({ expiryDate: day(thresholdDays) })).expect(400);
+      await send('post', '/products', store.token, listing({ expiryDate: day(thresholdDays + 1) })).expect(201);
+    });
+  });
+
+  it('runs the daily expiry check at midnight in Bangladesh, on a server in any country (B-18)', () => {
+    const times = [...app.get(SchedulerRegistry).getCronJobs().values()].map((job) => job.nextDate().toJSDate().toISOString().slice(11, 19));
+    // midnight in Bangladesh is 18:00 UTC
+    expect(times).toContain('18:00:00');
   });
 });

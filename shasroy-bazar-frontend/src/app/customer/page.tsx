@@ -1,6 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import dynamic from "next/dynamic"
+import useFetch from "@/hooks/useFetch"
+import { statusCounts, completedTotals } from "@/lib/dashboardData"
 import axios from "axios"
 import Link from "next/link"
 import Image from "next/image"
@@ -14,19 +17,23 @@ import Hero from "@/components/Hero"
 import ProductImage from "@/components/ProductImage"
 import ProductCard from "@/components/ProductCard"
 
+// at the bottom of the page, so its code is loaded after the rest
+const DashboardBars = dynamic(() => import("@/components/DashboardBars"))
+
 
 export default function CustomerDashboard() {
 
     let [ekycStatus, setEkycStatus] = useState<string>("loading...")
     let [zoneName, setZoneName] = useState<string>("loading...")
     let [zoneClosed, setZoneClosed] = useState<boolean>(false)
-    let [orders, setOrders] = useState<Order[]>([])
+    const history = useFetch<Order[]>("/orders/my")
+    const orders = history.data ?? []
     let [products, setProducts] = useState<Product[]>([])
     let [expiringSoon, setExpiringSoon] = useState<Product[]>([])
 
     useEffect(() => {
-        async function loadData() {
-
+        // four separate requests, started together, so none of them waits for another
+        async function loadEkyc() {
             try {
                 const res = await axios.get<{ verificationStatus: string }>(API_URL + "/ekyc/status", authHeader())
                 setEkycStatus(res.data.verificationStatus)
@@ -34,7 +41,9 @@ export default function CustomerDashboard() {
             catch (err) {
                 setEkycStatus((isNotFound(err)) ? "not submitted" : "unknown")
             }
+        }
 
+        async function loadZone() {
             try {
                 const res = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
                 const zone = res.data.selectedZone
@@ -44,16 +53,10 @@ export default function CustomerDashboard() {
             catch {
                 setZoneName("unknown")
             }
+        }
 
-            try {
-                const res = await axios.get<Order[]>(API_URL + "/orders/my", authHeader())
-                setOrders(res.data)
-            }
-            catch {
-                setOrders([])
-            }
-
-            // newest products (needs a selected zone)
+        // newest products (needs a selected zone)
+        async function loadNewest() {
             try {
                 const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: { limit: 50, sortBy: "createdAt", sortOrder: "DESC" } })
                 setProducts(res.data.items)
@@ -61,8 +64,10 @@ export default function CustomerDashboard() {
             catch {
                 setProducts([])
             }
+        }
 
-            // its own request, because the first products to expire may not be among the newest ones
+        // its own request, because the first products to expire may not be among the newest ones
+        async function loadExpiringSoon() {
             try {
                 const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: { limit: 4, sortBy: "expiryDate", sortOrder: "ASC" } })
                 setExpiringSoon(res.data.items)
@@ -72,7 +77,10 @@ export default function CustomerDashboard() {
             }
         }
 
-        loadData()
+        loadEkyc()
+        loadZone()
+        loadNewest()
+        loadExpiringSoon()
     }, [])
 
     const categories = Array.from(new Set(products.map((p) => p.category))).slice(0, 4)
@@ -161,7 +169,7 @@ export default function CustomerDashboard() {
                             {
                                 expiringSoon.map((p) => (
                                     <Link key={p.listingId} href={"/customer/products/" + p.listingId} className="bg-surface rounded-xl p-2.5 hover:shadow-md transition-shadow">
-                                        <ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} className="w-full h-28 bg-mint-soft" />
+                                        <ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} sizes="(min-width: 1024px) 16vw, 45vw" className="w-full h-28 bg-mint-soft" />
                                         <p className="font-bold mt-2 px-1">{p.productName}</p>
                                         <p className="flex items-center justify-between px-1 pb-1 mt-1">
                                             <span className="font-bold">৳{p.systemPrice}</span>
@@ -178,7 +186,7 @@ export default function CustomerDashboard() {
             <section className="panel">
                 <div className="flex items-center justify-between mb-4">
                     <h2 className="panel-title">New in your zone</h2>
-                    <Link href="/customer/products" className="link uppercase text-[13px] tracking-wide">View all</Link>
+                    <Link href="/customer/products" className="link uppercase text-sm tracking-wide">View all</Link>
                 </div>
                 {(products.length == 0) ? (<p className="text-muted">No products to show yet. Check back soon or choose another zone.</p>) : (<></>)}
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -195,7 +203,7 @@ export default function CustomerDashboard() {
                     <section className="panel">
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="panel-title">Quick reorder</h2>
-                            <Link href="/customer/orders" className="link uppercase text-[13px] tracking-wide">My orders</Link>
+                            <Link href="/customer/orders" className="link uppercase text-sm tracking-wide">My orders</Link>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                             {reorder.map((p) => (<ReorderCard key={p.listingId} product={p} />))}
@@ -203,6 +211,19 @@ export default function CustomerDashboard() {
                     </section>
                 ) : (<></>)
             }
+
+            <section className="my-6">
+                <h2 className="panel-title mb-4">Your shopping history</h2>
+                {history.loading ? <p role="status">Loading your orders...</p> : history.error ?
+                    <div role="alert">{history.error} <button className="link" onClick={history.reload}>Retry</button></div> :
+                    <div className="grid gap-5 md:grid-cols-2">
+                        <DashboardBars title="Orders by status" note="All orders in your history" rows={statusCounts(orders)}
+                            empty="Your first order will appear here." />
+                        <DashboardBars title="Picked-up orders by month" money rows={completedTotals(orders, new Date())}
+                            note="Order value before refunds, by month placed · Dhaka time"
+                            empty="No picked-up orders placed in the last six months." />
+                    </div>}
+            </section>
         </div>
     )
 }
@@ -215,7 +236,7 @@ function CategoryTile({ name, text, image, href }: { name: string, text: string,
                 <Image src={image} alt="" fill sizes="(min-width: 1024px) 16vw, 50vw" className="photo object-cover" />
             </span>
             <span className="font-serif text-lg font-bold leading-tight mt-3 px-2">{name}</span>
-            <span className="text-[13px] text-ink/75 px-2 pb-3">{text}</span>
+            <span className="text-sm text-ink/75 px-2 pb-3">{text}</span>
         </Link>
     )
 }
@@ -227,10 +248,10 @@ function ReorderCard({ product }: { product: Product }) {
 
     return (
         <div className="flex items-center gap-3 bg-surface rounded-xl p-3">
-            <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="size-16 bg-mint-soft" />
+            <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} sizes="64px" className="size-16 bg-mint-soft" />
             <div className="min-w-0">
                 <p className="font-bold truncate">{product.productName}</p>
-                <p className="text-[13px] text-muted">৳{product.systemPrice} / {product.unit}</p>
+                <p className="text-sm text-muted">৳{product.systemPrice} / {product.unit}</p>
             </div>
             <button className="btn btn-primary !min-h-9 !px-4 ml-auto" aria-label={"Add again: " + product.productName} onClick={() => {
                 addToCart({ type: "listing", id: product.listingId, name: product.productName, price: Number(product.systemPrice), quantity: 1 })
