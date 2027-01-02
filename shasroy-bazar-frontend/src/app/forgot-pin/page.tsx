@@ -152,7 +152,7 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
             <LogoHeader />
 
             <main className="flex-1 flex items-center justify-center px-4 py-10">
-                <div className="card w-full max-w-[560px] p-6 sm:p-12">
+                <div className="glass-card w-full max-w-[560px] p-6 sm:p-12">
                     <span className="inline-block rounded-full bg-gold-tint text-gold-text text-xs font-semibold px-3.5 py-1.5 mb-5">{(isMerchant) ? "MERCHANT" : "CUSTOMER"}</span>
                     <h1 className="text-[28px] font-bold leading-tight">Forgot your {pinName}?</h1>
 

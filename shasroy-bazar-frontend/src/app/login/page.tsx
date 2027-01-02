@@ -284,7 +284,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
             <div className="min-h-[calc(100vh/var(--zoom,1))] grid grid-cols-1 lg:grid-cols-[43fr_57fr] gap-4 p-4 bg-cream">
                 <BrandPanel />
 
-                <main className="flex flex-col rounded-3xl bg-surface p-6 sm:px-12 sm:py-10">
+                <main className="glass-card flex flex-col p-6 sm:px-12 sm:py-10">
                     <Logo width={200} height={60} className="lg:hidden w-[200px] h-auto" />
                     <p className="self-end text-xs font-bold tracking-wide text-muted">CUSTOMER</p>
                     <div className="w-full max-w-[560px] m-auto py-6">
@@ -304,7 +304,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
             <LogoHeader />
 
             <main className="flex-1 flex items-center justify-center px-4 py-10">
-                <div className="card w-full max-w-[560px] p-6 sm:p-12">
+                <div className="glass-card w-full max-w-[560px] p-6 sm:p-12">
                     <div className="flex items-center gap-3 mb-5">
                         {
                             (formData.role == "admin") ? (
