@@ -14,6 +14,7 @@ import {
   ProductListingStatus,
 } from '../products/entities/product.entity.js';
 import { PaymentEntity } from '../payment/entities/payment.entity.js';
+import { todayInDhaka } from '../common/today.js';
 
 // Administration and monitoring (FR-63 .. FR-68) added by the FR audit.
 // Kept separate from AdministratorService so existing code is unchanged.
@@ -193,8 +194,7 @@ export class AdminManagementService {
       );
     }
     if (newStatus === ProductListingStatus.ACTIVE) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (String(product.expiryDate) < today) {
+      if (String(product.expiryDate) < todayInDhaka()) {
         throw new BadRequestException('An expired listing cannot be restored');
       }
     }
