@@ -1,7 +1,9 @@
 "use client"
+import SubmitButton from "@/components/SubmitButton"
+import useSend from "@/hooks/useSend"
 import { useEffect, useState } from "react"
 import axios from "axios"
-import { API_URL, authHeader, getErrorMessage, isNotFound } from "@/lib/api"
+import { API_URL, authHeader, isNotFound } from "@/lib/api"
 import Message from "@/components/Message"
 import StatusBadge from "@/components/StatusBadge"
 
@@ -88,17 +90,14 @@ export default function EkycPage() {
         return Object.keys(errorObj).length === 0;
     }
 
+    const submission = useSend()
     const sendData = async () => {
         setSuccess("")
         setError("")
-
-        try {
-            await axios.post(API_URL + "/ekyc/submit", formData, authHeader())
+        if (await submission.send(() => axios.post(API_URL + "/ekyc/submit", formData, authHeader()))) {
+            setStatus("pending")
             setSuccess("eKYC submitted. An administrator will review it.")
             setReload(reload + 1)
-        }
-        catch (err) {
-            setError(getErrorMessage(err))
         }
     }
 
@@ -111,7 +110,7 @@ export default function EkycPage() {
 
     return (
         <div>
-            <Message success={success} error={error} />
+            <Message success={success} error={error || submission.error} />
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_420px] gap-5 items-start">
                 <div className="card">
@@ -175,7 +174,7 @@ export default function EkycPage() {
                                     </label>
                                     <span className="error-text">{errorData.consent}</span>
 
-                                    <input className="btn btn-primary mt-5" type="submit" value="Submit for verification →"></input>
+                                    <SubmitButton className="btn btn-primary mt-5" text="Submit for verification →" sending={submission.sending} />
                                 </form>
                             ) : (status == "verified") ? (
                                 <p className="rounded-xl bg-mint-soft border border-mint-line text-primary font-medium p-4">Your identity is verified. You can order and donate.</p>

@@ -1,41 +1,29 @@
 "use client"
+import Pagination from "@/components/Pagination"
+import ListState from "@/components/ListState"
+import usePages from "@/hooks/usePages"
+import useFetch from "@/hooks/useFetch"
 
-import { useEffect, useState } from "react"
-import axios from "axios"
-import { API_URL, authHeader, getErrorMessage } from "@/lib/api"
 import { Product } from "@/lib/types"
 import { percentOff, salePrice } from "@/lib/prices"
 import StatCard from "@/components/StatCard"
-import Message from "@/components/Message"
 import ProductImage from "@/components/ProductImage"
 
 
 export default function MerchantPricingPage() {
 
-    let [products, setProducts] = useState<Product[]>([])
-    let [error, setError] = useState<string>("")
-
-    useEffect(() => {
-        async function loadData() {
-            try {
-                const res = await axios.get<Product[]>(API_URL + "/products/my", authHeader())
-                setProducts(res.data.filter((p) => p.listingStatus != "REMOVED"))
-            }
-            catch (err) {
-                setError(getErrorMessage(err))
-            }
-        }
-
-        loadData()
-    }, [])
-
+    const list = useFetch<Product[]>("/products/my")
+    const products = (list.data ?? []).filter(p => p.listingStatus !== "REMOVED")
     const discounted = products.filter((p) => percentOff(p) > 0)
     const average = (discounted.length > 0) ? Math.round(discounted.reduce((sum, p) => sum + percentOff(p), 0) / discounted.length) : 0
 
 
+    const pager = usePages(products, 10)
+
     return (
         <div>
-            <Message error={error} />
+            <div className="overflow-x-auto mb-3"><Pagination page={pager.page} totalPages={pager.totalPages} onChange={pager.setPage} /></div>
+            {list.loading && <p role="status">Loading products...</p>}
 
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6 items-start">
                 <div>
@@ -53,7 +41,7 @@ export default function MerchantPricingPage() {
                             </thead>
                             <tbody>
                                 {
-                                    products.map((p) => (
+                                    pager.shown.map((p) => (
                                         <tr key={p.listingId}>
                                             <td><span className="flex items-center gap-2.5 font-semibold"><ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} />{p.productName}</span></td>
                                             <td className={(percentOff(p) > 0) ? "text-muted line-through" : "text-muted"}>Tk {p.merchantOriginalPrice}</td>
@@ -65,7 +53,7 @@ export default function MerchantPricingPage() {
                                 }
                             </tbody>
                         </table>
-                        {(products.length == 0) ? (<p className="text-muted p-6">No products yet.</p>) : (<></>)}
+                        <ListState loading={list.loading} error={list.error} count={products.length} emptyText="No matching products." onRetry={list.reload} />
                     </div>
                 </div>
 

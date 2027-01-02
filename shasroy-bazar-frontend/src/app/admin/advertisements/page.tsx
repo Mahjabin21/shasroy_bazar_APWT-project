@@ -14,6 +14,8 @@ import ConfirmModal from "@/components/ConfirmModal"
 import { useToast } from "@/components/Toast"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
+import EditAdvertisement from "./EditAdvertisement"
+import RevenueDetails from "./RevenueDetails"
 
 export type Review = {
     review_id: number,
@@ -71,6 +73,10 @@ export default function AdminAdvertisementsPage() {
     let [historyId, setHistoryId] = useState<number>(0)
     const history = useFetch<Review[]>((historyId == 0) ? null : "/advertisements/" + historyId + "/review-history")
 
+    // the advertisement in the "edit" window and the record in the "revenue" window
+    let [editing, setEditing] = useState<Advertisement | null>(null)
+    let [revenueId, setRevenueId] = useState<number>(0)
+
     function openAd(id: number) {
         setSelectedId(id)
         setHistoryId(0)
@@ -115,6 +121,9 @@ export default function AdminAdvertisementsPage() {
                         onClose={() => { setDecision(null); clearError() }} />
                 ) : (<></>)
             }
+
+            {(editing) ? (<EditAdvertisement ad={editing} onClose={() => { setEditing(null); list.reload(); revenueList.reload() }} />) : (<></>)}
+            {(revenueId != 0) ? (<RevenueDetails id={revenueId} onClose={() => setRevenueId(0)} />) : (<></>)}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
                 <StatCard label="Waiting for approval" value={countOf("pending")} color="gold" />
@@ -183,7 +192,8 @@ export default function AdminAdvertisementsPage() {
                                 {(selected.ad_status == "pending") ? (<button className="btn btn-primary" onClick={() => { clearError(); setDecision(decisions.approve) }}>Approve ad</button>) : (<></>)}
                                 {(selected.ad_status == "approved") ? (<button className="btn btn-gold" onClick={() => { clearError(); setDecision(decisions.suspend) }}>Suspend</button>) : (<></>)}
                                 {(selected.ad_status != "removed") ? (<button className="link-danger" onClick={() => { clearError(); setDecision(decisions.remove) }}>Remove</button>) : (<></>)}
-                                <button className="link ml-auto" onClick={() => setHistoryId((historyId == selected.ad_id) ? 0 : selected.ad_id)}>{(historyId == selected.ad_id) ? "Hide history" : "History"}</button>
+                                {(selected.ad_status != "removed") ? (<button className="link ml-auto" onClick={() => { setSelectedId(selected.ad_id); setEditing(selected) }}>Edit</button>) : (<></>)}
+                                <button className={(selected.ad_status == "removed") ? "link ml-auto" : "link"} onClick={() => setHistoryId((historyId == selected.ad_id) ? 0 : selected.ad_id)}>{(historyId == selected.ad_id) ? "Hide history" : "History"}</button>
                             </div>
 
                             {
@@ -216,7 +226,7 @@ export default function AdminAdvertisementsPage() {
                         {
                             revenue.map((r) => (
                                 <tr key={r.revenue_id}>
-                                    <td>#{r.revenue_id}</td>
+                                    <td><button className="link py-2" aria-label={"Open revenue record " + r.revenue_id} onClick={() => setRevenueId(r.revenue_id)}>#{r.revenue_id}</button></td>
                                     <td className="font-semibold">{r.advertisement?.campaign_name ?? "-"}</td>
                                     <td>Tk {r.amount}</td>
                                     <td className="text-muted">{r.period_start} to {r.period_end}</td>
