@@ -78,6 +78,7 @@ src/
   lib/api.ts         API_URL, authHeader(), getErrorMessage(), isNotFound()
   lib/auth.ts        saves the login token, role and name in cookies
   lib/cart.ts        cart kept in localStorage until the order is placed
+  lib/formRules.ts   rules of the order, payment, refund and limit forms (Zod); the form types come from them
   lib/menu.ts        sidebar links and page titles for each role
   lib/report.ts      type of the admin report
   lib/types.ts       TypeScript types for every backend response

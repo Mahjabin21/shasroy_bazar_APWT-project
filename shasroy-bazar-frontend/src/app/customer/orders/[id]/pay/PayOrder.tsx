@@ -5,6 +5,7 @@ import axios from "axios"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
+import { PayForm, payRules } from "@/lib/formRules"
 import { paymentMethods } from "@/lib/payment"
 import { Order } from "@/lib/types"
 import CheckoutSteps from "@/components/CheckoutSteps"
@@ -13,11 +14,6 @@ import ListState from "@/components/ListState"
 import SuccessModal from "@/components/SuccessModal"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
-
-export type PayForm = {
-    payment_method: string,
-    simulation_result: string,
-}
 
 
 // what the customer reads after coming back from SSLCommerz: ?payment=failed
@@ -75,8 +71,17 @@ export default function PayOrder() {
         })
     }
 
+    function Validate(): boolean {
+        const result = payRules.safeParse(payForm)
+
+        setNote(result.error?.issues[0].message ?? "")
+        return result.success
+    }
+
     async function pay() {
-        setNote("")
+        if (!Validate()) {
+            return
+        }
 
         await send(async () => {
             const res = await axios.post<{ message: string, order_status: string }>(API_URL + "/payments/orders/" + orderId + "/simulate", {
@@ -151,12 +156,12 @@ export default function PayOrder() {
                 <p className="text-center text-muted text-sm border-t border-line pt-4 mt-5 mb-3">Or use the demo payment</p>
 
                 <label className="label" htmlFor="payment_method">Pay with</label>
-                <select className="input w-full" id="payment_method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value })}>
+                <select className="input w-full" id="payment_method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value as PayForm["payment_method"] })}>
                     {paymentMethods.map((m) => (<option key={m.value}>{m.value}</option>))}
                 </select>
 
                 <label className="label mt-4" htmlFor="simulation_result">Test result (demo only, no real money moves)</label>
-                <select className="input w-full" id="simulation_result" value={payForm.simulation_result} onChange={(e) => setPayForm({ ...payForm, simulation_result: e.target.value })}>
+                <select className="input w-full" id="simulation_result" value={payForm.simulation_result} onChange={(e) => setPayForm({ ...payForm, simulation_result: e.target.value as PayForm["simulation_result"] })}>
                     <option value="success">Payment succeeds</option>
                     <option value="failure">Payment fails</option>
                 </select>

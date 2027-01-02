@@ -4,6 +4,7 @@ import { useState } from "react"
 import axios from "axios"
 import { useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
+import { PickupForm, pickupRules } from "@/lib/formRules"
 import { Order } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import Message from "@/components/Message"
@@ -90,17 +91,23 @@ export default function MerchantOrdersPage() {
         list.reload()
     }
 
+    function Validate(pickupForm: PickupForm): boolean {
+        const result = pickupRules.safeParse(pickupForm)
+
+        setCodeError(result.error?.issues[0].message ?? "")
+        return result.success
+    }
+
     async function confirmPickup(orderId: number) {
         openOrder(orderId)
 
-        const code = codes[orderId] ?? ""
+        const pickupForm: PickupForm = { pickup_code: codes[orderId] ?? "" }
 
-        if (!/^\d{6}$/.test(code)) {
-            setCodeError("The pickup code must be exactly 6 digits.")
+        if (!Validate(pickupForm)) {
             return
         }
 
-        const ok = await send(() => axios.post(API_URL + "/orders/" + orderId + "/confirm-pickup", { pickup_code: code }, authHeader()))
+        const ok = await send(() => axios.post(API_URL + "/orders/" + orderId + "/confirm-pickup", pickupForm, authHeader()))
 
         if (ok) {
             showToast("Pickup confirmed for order #" + orderId + ".")

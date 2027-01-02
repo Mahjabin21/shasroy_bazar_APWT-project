@@ -7,6 +7,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { API_URL, authHeader } from "@/lib/api"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
+import { RefundForm, refundRules } from "@/lib/formRules"
 import { Order, Payment, PickupInfo, Refund } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
 import OrderSteps from "@/components/OrderSteps"
@@ -46,7 +47,7 @@ export default function OrderDetails() {
     const refundList = useFetch<Refund[]>((order) ? "/refunds/user/" + order.user_id : null)
     const refunds = (refundList.data ?? []).filter((r) => r.order_id == order?.order_id)
 
-    let [refundReason, setRefundReason] = useState<string>("")
+    let [refundForm, setRefundForm] = useState<RefundForm>({ reason: "" })
     let [refundError, setRefundError] = useState<string>("")
 
     // when the server was away, all parts of the page failed together
@@ -61,18 +62,23 @@ export default function OrderDetails() {
         window.history.replaceState(null, "", "/customer/orders/" + orderId + "?paid=seen")
     }
 
+    function Validate(): boolean {
+        const result = refundRules.safeParse(refundForm)
+
+        setRefundError(result.error?.issues[0].message ?? "")
+        return result.success
+    }
+
     async function requestRefund() {
-        if (refundReason.trim().length < 5) {
-            setRefundError("Reason must be at least 5 characters")
+        if (!Validate()) {
             return
         }
-        setRefundError("")
 
-        const ok = await send(() => axios.post(API_URL + "/refunds/request-refund", { order_id: Number(orderId), reason: refundReason.trim() }, authHeader()))
+        const ok = await send(() => axios.post(API_URL + "/refunds/request-refund", { order_id: Number(orderId), reason: refundForm.reason.trim() }, authHeader()))
 
         if (ok) {
             showToast("Refund requested. You can follow it on the Refunds page.")
-            setRefundReason("")
+            setRefundForm({ reason: "" })
             refundList.reload()
         }
     }
@@ -180,8 +186,8 @@ export default function OrderDetails() {
                                     (canRefund) ? (
                                         <div className="mt-5 border-t border-line pt-5">
                                             <h2 className="text-base font-bold mb-2">Request a refund</h2>
-                                            <textarea className="input w-full" rows={3} maxLength={500} aria-label="Reason for the refund" placeholder="Why do you need a refund?" value={refundReason} onChange={(e) => {
-                                                setRefundReason(e.target.value)
+                                            <textarea className="input w-full" rows={3} maxLength={500} aria-label="Reason for the refund" placeholder="Why do you need a refund?" value={refundForm.reason} onChange={(e) => {
+                                                setRefundForm({ reason: e.target.value })
                                             }}></textarea>
                                             <span className="error-text" role="alert">{refundError}</span>
                                             <Message error={sendError} />
