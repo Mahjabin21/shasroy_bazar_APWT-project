@@ -45,8 +45,15 @@ Do not set `PORT`. Render sets it.
 
 1. **Add New > Project**, and choose this repository.
 2. Root directory `shasroy-bazar-frontend`. Vercel finds Next.js by itself.
-3. One setting: `NEXT_PUBLIC_API_URL` = the Render address, without a `/` at the end.
-4. Deploy, then copy the live address into `FRONTEND_URL` on Render.
+3. Under **Environment Variables** add these four, for **Production**. Nothing from the backend belongs here:
+
+| Setting | Value |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | The Render address, without a `/` at the end |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | From your own `.env.local`. Without them no merchant can add a product |
+
+4. Under **Settings > Functions** choose the region **Singapore**, next to the backend. Otherwise the admin pages are slow. Node.js version: 22.
+5. Deploy, then copy the live address into `FRONTEND_URL` on Render.
 
 `NEXT_PUBLIC_API_URL` is saved into the pages by the build. After a change, deploy again.
 
@@ -57,6 +64,10 @@ Do not set `PORT`. Render sets it.
 - The admin can log in, and `admin@shasroy.com` with the demo password cannot
 - A test order shows the right time in Bangladesh
 - A sandbox payment comes back to the live website
+
+## 5. Automatic deployment
+
+After this works, let GitHub deploy, so only a version that passed every check goes online. Steps: `TESTING.md`, section CI.
 
 ## Good to know
 

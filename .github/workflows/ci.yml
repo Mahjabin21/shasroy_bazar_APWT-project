@@ -1,18 +1,24 @@
 name: CI
 
-# Runs on every Pull Request to main and after every merge
+# Checks run on every push and on every Pull Request to main.
+# The steps are explained in TESTING.md, section CI
 on:
-  pull_request:
-    branches: [main]
   push:
+  pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
+# A newer push stops the older run of the same branch. A run on main always finishes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: shasroy-bazar-frontend
@@ -25,12 +31,14 @@ jobs:
           cache-dependency-path: shasroy-bazar-frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       # the build creates the page types that the type check needs
       - run: npm run build
       - run: npx tsc --noEmit
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -60,9 +68,62 @@ jobs:
           cache-dependency-path: shasroy-bazar/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # the test files too, the build leaves them out
+      - run: npx tsc --noEmit
       - run: npm run build
       - run: npm test
       # the migrations must build every table on an empty database
       - run: npm run migration:run
       # real requests against that database
       - run: npm run test:e2e
+
+  # Builds the Docker images, starts the whole project and uses it once
+  images:
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: docker compose build
+      - name: No root user and no secrets in the images
+        run: |
+          for image in shasroy-bazar-backend shasroy-bazar-frontend; do
+            docker run --rm --entrypoint sh "$image" -c '[ "$(id -un)" = node ] && [ ! -e .env ]' || { echo "$image runs as root or holds a .env file"; exit 1; }
+          done
+      - name: Start the database, the API and the website
+        run: |
+          docker compose up -d
+          for address in http://localhost:3000 http://localhost:3001/login; do
+            curl -fsS -o /dev/null --retry 60 --retry-delay 2 --retry-all-errors "$address"
+          done
+      - name: Add the demo data and log in
+        run: |
+          docker compose exec -T backend sh -c "printenv | grep -E '^(PORT|DB_)' > .env && node scripts/db.mjs seed"
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' -d '{"mobileNumber":"01711111111","pin":"1234"}' http://localhost:3000/auth/login
+      - name: Show the logs when something failed
+        if: failure()
+        run: docker compose logs --tail 100
+
+  # Puts the new version online. Only on main, and only when every job above has passed
+  deploy:
+    needs: [images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the deployment on Render and Vercel
+        env:
+          # Secret links from the two hosts (Settings > Secrets and variables > Actions)
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ] || [ -z "$VERCEL_DEPLOY_HOOK" ]; then
+            echo "::warning::Nothing was deployed: RENDER_DEPLOY_HOOK or VERCEL_DEPLOY_HOOK is not set (see TESTING.md)"
+            exit 0
+          fi
+          # the API first (exactly the commit that was tested), then the website
+          curl -fsS -o /dev/null -X POST "$RENDER_DEPLOY_HOOK&ref=$GITHUB_SHA"
+          echo "Render: deployment started"
+          curl -fsS -o /dev/null -X POST "$VERCEL_DEPLOY_HOOK"
+          echo "Vercel: deployment started"
