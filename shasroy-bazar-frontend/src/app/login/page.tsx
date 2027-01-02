@@ -304,7 +304,7 @@ function LoginForm({ startRole }: { startRole: Role }) {
             <LogoHeader />
 
             <main className="flex-1 flex items-center justify-center px-4 py-10">
-                <div className="glass-card w-full max-w-[560px] p-6 sm:p-12">
+                <div className="glass-card glass-card-cream w-full max-w-[560px] p-6 sm:p-12">
                     <div className="flex items-center gap-3 mb-5">
                         {
                             (formData.role == "admin") ? (
