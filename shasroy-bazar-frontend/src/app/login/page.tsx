@@ -85,6 +85,8 @@ function LoginForm({ startRole }: { startRole: Role }) {
     })
 
     let [errorData, setErrorData] = useState<ErrorData>({})
+    // true shows the PIN (or the admin password) as plain text, so the user can check what they typed (S17)
+    let [showPin, setShowPin] = useState<boolean>(false)
 
     // switching from the customer account: the store number is filled in, the PIN never is
     useEffect(() => {
@@ -214,9 +216,14 @@ function LoginForm({ startRole }: { startRole: Role }) {
                             <span className="error-text">{errorData.email}</span>
 
                             <label className="label mt-5" htmlFor="password">Password</label>
-                            <input className="input w-full" type="password" id="password" value={formData.password} onChange={(e) => {
-                                setFormData({ ...formData, password: e.target.value })
-                            }}></input>
+                            <div className="relative">
+                                <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="password" value={formData.password} onChange={(e) => {
+                                    setFormData({ ...formData, password: e.target.value })
+                                }}></input>
+                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide password" : "Show password"} onClick={() => {
+                                    setShowPin(!showPin)
+                                }}>{(showPin) ? "Hide" : "Show"}</button>
+                            </div>
                             <span className="error-text">{errorData.password}</span>
                         </>
                     ) : (
@@ -228,9 +235,14 @@ function LoginForm({ startRole }: { startRole: Role }) {
                             <span className="error-text">{errorData.mobileNumber}</span>
 
                             <label className="label mt-5" htmlFor="pin">{(formData.role == "merchant") ? "Merchant PIN" : "PIN"}</label>
-                            <input className="input w-full" type="password" id="pin" placeholder={(formData.role == "merchant") ? "6 digits" : "4 to 6 digits"} value={formData.pin} onChange={(e) => {
-                                setFormData({ ...formData, pin: e.target.value })
-                            }}></input>
+                            <div className="relative">
+                                <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="pin" placeholder={(formData.role == "merchant") ? "6 digits" : "4 to 6 digits"} value={formData.pin} onChange={(e) => {
+                                    setFormData({ ...formData, pin: e.target.value })
+                                }}></input>
+                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                    setShowPin(!showPin)
+                                }}>{(showPin) ? "Hide" : "Show"}</button>
+                            </div>
                             <span className="error-text">{errorData.pin}</span>
                             <p className="text-right mt-2"><Link href={"/forgot-pin?as=" + formData.role} className="link">Forgot PIN?</Link></p>
                         </>
