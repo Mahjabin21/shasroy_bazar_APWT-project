@@ -217,12 +217,12 @@ function LoginForm({ startRole }: { startRole: Role }) {
 
                             <label className="label mt-5" htmlFor="password">Password</label>
                             <div className="relative">
-                                <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="password" value={formData.password} onChange={(e) => {
+                                <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="password" value={formData.password} onChange={(e) => {
                                     setFormData({ ...formData, password: e.target.value })
                                 }}></input>
-                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide password" : "Show password"} onClick={() => {
+                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide password" : "Show password"} title={(showPin) ? "Hide password" : "Show password"} onClick={() => {
                                     setShowPin(!showPin)
-                                }}>{(showPin) ? "Hide" : "Show"}</button>
+                                }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                             </div>
                             <span className="error-text">{errorData.password}</span>
                         </>
@@ -236,12 +236,12 @@ function LoginForm({ startRole }: { startRole: Role }) {
 
                             <label className="label mt-5" htmlFor="pin">{(formData.role == "merchant") ? "Merchant PIN" : "PIN"}</label>
                             <div className="relative">
-                                <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" placeholder={(formData.role == "merchant") ? "6 digits" : "4 to 6 digits"} value={formData.pin} onChange={(e) => {
+                                <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" placeholder={(formData.role == "merchant") ? "6 digits" : "4 to 6 digits"} value={formData.pin} onChange={(e) => {
                                     setFormData({ ...formData, pin: e.target.value })
                                 }}></input>
-                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                                     setShowPin(!showPin)
-                                }}>{(showPin) ? "Hide" : "Show"}</button>
+                                }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                             </div>
                             <span className="error-text">{errorData.pin}</span>
                             <p className="text-right mt-2"><Link href={"/forgot-pin?as=" + formData.role} className="link">Forgot PIN?</Link></p>

@@ -212,12 +212,12 @@ export default function BecomeMerchantPage() {
             <div>
                 <label className="label" htmlFor="pin">Merchant PIN</label>
                 <div className="relative">
-                    <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
+                    <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                         setFormData({ ...formData, pin: e.target.value })
                     }}></input>
-                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                         setShowPin(!showPin)
-                    }}>{(showPin) ? "Hide" : "Show"}</button>
+                    }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                 </div>
                 <span className="text-sm text-muted">{pinHint} Different from your customer PIN.</span>
                 <span className="error-text">{errorData.pin}</span>
@@ -226,12 +226,12 @@ export default function BecomeMerchantPage() {
             <div>
                 <label className="label" htmlFor="confirmPin">Merchant PIN again</label>
                 <div className="relative">
-                    <input className="input w-full pr-16 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="confirmPin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.confirmPin} onChange={(e) => {
+                    <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="confirmPin" autoComplete="new-password" inputMode="numeric" maxLength={6} placeholder="6 digits" value={formData.confirmPin} onChange={(e) => {
                         setFormData({ ...formData, confirmPin: e.target.value })
                     }}></input>
-                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary cursor-pointer hover:underline" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                    <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                         setShowPin(!showPin)
-                    }}>{(showPin) ? "Hide" : "Show"}</button>
+                    }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                 </div>
                 <span className="error-text">{errorData.confirmPin}</span>
             </div>
