@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import axios from "axios"
+import dynamic from "next/dynamic"
 import { API_URL, authHeader } from "@/lib/api"
 import { Organization } from "@/lib/types"
 import StatusBadge from "@/components/StatusBadge"
@@ -13,7 +14,9 @@ import ConfirmModal from "@/components/ConfirmModal"
 import { useToast } from "@/components/Toast"
 import useFetch from "@/hooks/useFetch"
 import useSend from "@/hooks/useSend"
-import EditOrganization from "./EditOrganization"
+
+// a window: its code is loaded when it is opened
+const EditOrganization = dynamic(() => import("./EditOrganization"))
 
 
 export default function AdminOrganizationsPage() {

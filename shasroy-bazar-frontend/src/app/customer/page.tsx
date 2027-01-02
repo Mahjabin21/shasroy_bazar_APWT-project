@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import DashboardBars from "@/components/DashboardBars"
+import dynamic from "next/dynamic"
 import useFetch from "@/hooks/useFetch"
 import { statusCounts, completedTotals } from "@/lib/dashboardData"
 import axios from "axios"
@@ -17,6 +17,9 @@ import Hero from "@/components/Hero"
 import ProductImage from "@/components/ProductImage"
 import ProductCard from "@/components/ProductCard"
 
+// at the bottom of the page, so its code is loaded after the rest
+const DashboardBars = dynamic(() => import("@/components/DashboardBars"))
+
 
 export default function CustomerDashboard() {
 
@@ -29,8 +32,8 @@ export default function CustomerDashboard() {
     let [expiringSoon, setExpiringSoon] = useState<Product[]>([])
 
     useEffect(() => {
-        async function loadData() {
-
+        // four separate requests, started together, so none of them waits for another
+        async function loadEkyc() {
             try {
                 const res = await axios.get<{ verificationStatus: string }>(API_URL + "/ekyc/status", authHeader())
                 setEkycStatus(res.data.verificationStatus)
@@ -38,7 +41,9 @@ export default function CustomerDashboard() {
             catch (err) {
                 setEkycStatus((isNotFound(err)) ? "not submitted" : "unknown")
             }
+        }
 
+        async function loadZone() {
             try {
                 const res = await axios.get<{ selectedZone: { zoneName: string, zoneStatus: string } | null }>(API_URL + "/users/selected-zone", authHeader())
                 const zone = res.data.selectedZone
@@ -48,8 +53,10 @@ export default function CustomerDashboard() {
             catch {
                 setZoneName("unknown")
             }
+        }
 
-            // newest products (needs a selected zone)
+        // newest products (needs a selected zone)
+        async function loadNewest() {
             try {
                 const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: { limit: 50, sortBy: "createdAt", sortOrder: "DESC" } })
                 setProducts(res.data.items)
@@ -57,8 +64,10 @@ export default function CustomerDashboard() {
             catch {
                 setProducts([])
             }
+        }
 
-            // its own request, because the first products to expire may not be among the newest ones
+        // its own request, because the first products to expire may not be among the newest ones
+        async function loadExpiringSoon() {
             try {
                 const res = await axios.get<ProductSearchResult>(API_URL + "/products", { ...authHeader(), params: { limit: 4, sortBy: "expiryDate", sortOrder: "ASC" } })
                 setExpiringSoon(res.data.items)
@@ -68,7 +77,10 @@ export default function CustomerDashboard() {
             }
         }
 
-        loadData()
+        loadEkyc()
+        loadZone()
+        loadNewest()
+        loadExpiringSoon()
     }, [])
 
     const categories = Array.from(new Set(products.map((p) => p.category))).slice(0, 4)
@@ -157,7 +169,7 @@ export default function CustomerDashboard() {
                             {
                                 expiringSoon.map((p) => (
                                     <Link key={p.listingId} href={"/customer/products/" + p.listingId} className="bg-surface rounded-xl p-2.5 hover:shadow-md transition-shadow">
-                                        <ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} className="w-full h-28 bg-mint-soft" />
+                                        <ProductImage name={p.productName} category={p.category} url={p.productPhotoUrl} sizes="(min-width: 1024px) 16vw, 45vw" className="w-full h-28 bg-mint-soft" />
                                         <p className="font-bold mt-2 px-1">{p.productName}</p>
                                         <p className="flex items-center justify-between px-1 pb-1 mt-1">
                                             <span className="font-bold">৳{p.systemPrice}</span>
@@ -236,7 +248,7 @@ function ReorderCard({ product }: { product: Product }) {
 
     return (
         <div className="flex items-center gap-3 bg-surface rounded-xl p-3">
-            <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} className="size-16 bg-mint-soft" />
+            <ProductImage name={product.productName} category={product.category} url={product.productPhotoUrl} sizes="64px" className="size-16 bg-mint-soft" />
             <div className="min-w-0">
                 <p className="font-bold truncate">{product.productName}</p>
                 <p className="text-sm text-muted">৳{product.systemPrice} / {product.unit}</p>

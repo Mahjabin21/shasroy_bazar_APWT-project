@@ -1,7 +1,12 @@
+import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
 import LogoHeader from "@/components/LogoHeader"
 import Hero from "@/components/Hero"
+
+export const metadata: Metadata = {
+    title: "Shasroy Bazar | Good food, kinder prices",
+}
 
 
 // Static page (no data), built once at build time
@@ -18,7 +23,7 @@ export default function HomePage() {
         <div className="min-h-[calc(100vh/var(--zoom,1))]">
             <LogoHeader />
 
-            <div className="max-w-[1840px] mx-auto px-4 lg:px-10 py-6">
+            <main className="max-w-[1840px] mx-auto px-4 lg:px-10 py-6">
                 <Hero title="Good food, kinder prices." text="Verified stores in your zone sell safe products close to their best-before date. You save money and less food is wasted.">
                     <Link href="/register" className="btn btn-primary !min-h-12 !px-7">Create account →</Link>
                     <Link href="/login" className="btn btn-outline !min-h-12 !px-7">Log in</Link>
@@ -51,7 +56,7 @@ export default function HomePage() {
                         <span className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-band to-transparent"></span>
                     </div>
                 </section>
-            </div>
+            </main>
         </div>
     )
 }

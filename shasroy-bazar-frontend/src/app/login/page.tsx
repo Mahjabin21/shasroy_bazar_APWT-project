@@ -11,6 +11,7 @@ import useSend from "@/hooks/useSend"
 import Message from "@/components/Message"
 import SubmitButton from "@/components/SubmitButton"
 import LogoHeader from "@/components/LogoHeader"
+import PageTitle from "@/components/PageTitle"
 import BrandPanel from "@/components/BrandPanel"
 import Icon from "@/components/Icon"
 
@@ -50,9 +51,12 @@ const titles: Record<Role, { title: string, text: string }> = {
 // The menu opens this page with ?as=merchant or ?as=user to switch between the two accounts of one person
 export default function LoginPage() {
     return (
-        <Suspense>
-            <LoginStart />
-        </Suspense>
+        <>
+            <PageTitle name="Log in" />
+            <Suspense>
+                <LoginStart />
+            </Suspense>
+        </>
     )
 }
 

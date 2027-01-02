@@ -39,7 +39,7 @@ export default function CustomerBundlesPage() {
                             <div className="flex justify-center gap-2 bg-cream rounded-xl p-6 mb-4">
                                 {
                                     (b.items ?? []).slice(0, 4).map((item) => (
-                                        <ProductImage key={item.listingId} name={item.product.productName} category={item.product.category} url={item.product.productPhotoUrl} className="size-14 bg-surface" />
+                                        <ProductImage key={item.listingId} name={item.product.productName} category={item.product.category} url={item.product.productPhotoUrl} sizes="56px" className="size-14 bg-surface" />
                                     ))
                                 }
                             </div>

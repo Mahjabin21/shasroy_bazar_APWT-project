@@ -31,10 +31,12 @@ export default function AdminExpiryPage() {
         let active = true
         async function loadData() {
             try {
-                const s = await axios.get<{ thresholdDays: number }>(API_URL + "/expiry/settings", authHeader())
-                setThreshold(String(s.data.thresholdDays))
+                const [s, r] = await Promise.all([
+                    axios.get<{ thresholdDays: number }>(API_URL + "/expiry/settings", authHeader()),
+                    axios.get<RemovalRecord[]>(API_URL + "/expiry/removals", authHeader()),
+                ])
 
-                const r = await axios.get<RemovalRecord[]>(API_URL + "/expiry/removals", authHeader())
+                setThreshold(String(s.data.thresholdDays))
                 setRemovals(r.data)
             }
             catch (err) {
