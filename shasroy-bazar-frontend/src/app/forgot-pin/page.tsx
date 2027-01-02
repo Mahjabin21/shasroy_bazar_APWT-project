@@ -67,6 +67,8 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
 
     let [formData, setFormData] = useState<FormData>({ mobileNumber: "", code: "", pin: "", confirmPin: "" })
     let [errorData, setErrorData] = useState<ErrorData>({})
+    // true shows the PIN as plain text, so the user can check what they typed (S17)
+    let [showPin, setShowPin] = useState<boolean>(false)
     // filled after the first step: the page then asks for the code
     let [sent, setSent] = useState<CodeSentData>()
     let [done, setDone] = useState<boolean>(false)
@@ -199,16 +201,26 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
                                     <span className="error-text">{errorData.code}</span>
 
                                     <label className="label mt-5" htmlFor="pin">New {pinName}</label>
-                                    <input className="input w-full" type="password" id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
-                                        setFormData({ ...formData, pin: e.target.value })
-                                    }}></input>
+                                    <div className="relative">
+                                        <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
+                                            setFormData({ ...formData, pin: e.target.value })
+                                        }}></input>
+                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                            setShowPin(!showPin)
+                                        }}>{(showPin) ? "Hide" : "Show"}</button>
+                                    </div>
                                     <span className="text-sm text-muted">{pinHint}</span>
                                     <span className="error-text">{errorData.pin}</span>
 
                                     <label className="label mt-5" htmlFor="confirmPin">New {pinName} again</label>
-                                    <input className="input w-full" type="password" id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
-                                        setFormData({ ...formData, confirmPin: e.target.value })
-                                    }}></input>
+                                    <div className="relative">
+                                        <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
+                                            setFormData({ ...formData, confirmPin: e.target.value })
+                                        }}></input>
+                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                            setShowPin(!showPin)
+                                        }}>{(showPin) ? "Hide" : "Show"}</button>
+                                    </div>
                                     <span className="error-text">{errorData.confirmPin}</span>
 
                                     <SubmitButton className="btn btn-primary mt-6 w-full" text="Save new PIN" sending={sending} />
