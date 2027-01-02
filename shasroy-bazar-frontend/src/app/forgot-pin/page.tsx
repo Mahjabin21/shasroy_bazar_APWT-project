@@ -2,6 +2,7 @@
 import { Suspense, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
+import Icon from "@/components/Icon"
 import { useSearchParams } from "next/navigation"
 import { API_URL } from "@/lib/api"
 import { checkNewPin, pinHint } from "@/lib/pinRules"
@@ -202,24 +203,24 @@ function ForgotPinForm({ loginType }: { loginType: "user" | "merchant" }) {
 
                                     <label className="label mt-5" htmlFor="pin">New {pinName}</label>
                                     <div className="relative">
-                                        <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
+                                        <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="6 digits" value={formData.pin} onChange={(e) => {
                                             setFormData({ ...formData, pin: e.target.value })
                                         }}></input>
-                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                                             setShowPin(!showPin)
-                                        }}>{(showPin) ? "Hide" : "Show"}</button>
+                                        }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                                     </div>
                                     <span className="text-sm text-muted">{pinHint}</span>
                                     <span className="error-text">{errorData.pin}</span>
 
                                     <label className="label mt-5" htmlFor="confirmPin">New {pinName} again</label>
                                     <div className="relative">
-                                        <input className="input w-full pr-16" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
+                                        <input className="input w-full pr-12 [&::-ms-reveal]:hidden" type={(showPin) ? "text" : "password"} id="confirmPin" inputMode="numeric" autoComplete="new-password" maxLength={6} placeholder="Re-enter PIN" value={formData.confirmPin} onChange={(e) => {
                                             setFormData({ ...formData, confirmPin: e.target.value })
                                         }}></input>
-                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
+                                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 flex text-muted cursor-pointer hover:text-primary" aria-label={(showPin) ? "Hide PIN" : "Show PIN"} title={(showPin) ? "Hide PIN" : "Show PIN"} onClick={() => {
                                             setShowPin(!showPin)
-                                        }}>{(showPin) ? "Hide" : "Show"}</button>
+                                        }}><Icon name={(showPin) ? "eyeOff" : "eye"} /></button>
                                     </div>
                                     <span className="error-text">{errorData.confirmPin}</span>
 
