@@ -37,7 +37,7 @@ describe('Merchant donations (e2e)', () => {
     (await db.manager.save(
       db.manager.create(Product, {
         productName: `Rice ${mark}`, category: 'Grains', quantityAvailable: quantity, unit: 'kg',
-        expiryDate: new Date(Date.now() + 40 * 86400000), expiryPhotoUrl: 'https://example.com/label.jpg',
+        expiryDate: new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10), expiryPhotoUrl: 'https://example.com/label.jpg',
         merchantId, moderationStatus: 'APPROVED', listingStatus: 'ACTIVE', systemPrice: 50,
       } as Partial<Product>),
     )).listingId;
